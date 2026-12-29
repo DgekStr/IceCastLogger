@@ -159,6 +159,9 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 .now-main{display:flex;align-items:center;gap:10px;flex:none}
 .live-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(200,245,96,.18);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(200,245,96,.18)}50%{box-shadow:0 0 0 7px rgba(200,245,96,.06)}}
+/* blinking green dot in the "Слушают сейчас" menu tab (same glyph/size as before, only color+opacity animate) */
+.tab-dot{display:inline-block;color:var(--green);margin-right:4px;animation:tabDotBlink 1.3s ease-in-out infinite}
+@keyframes tabDotBlink{0%,100%{opacity:1}50%{opacity:.15}}
 .now-title{font:800 11px var(--font-body);text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
 .now-total{font-family:var(--font-display);font-size:22px;font-weight:560;letter-spacing:-.02em;color:var(--text)}
 .now-sub{font-size:11px;color:var(--dim)}
@@ -388,7 +391,7 @@ const fmtBytes = b => { if(!b) return '0'; const u=['Б','КБ','МБ','ГБ']; 
 const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
 const TABS = [
-  {id:'now', label:'● Слушают сейчас'},
+  {id:'now', label:'Слушают сейчас'},
   {id:'day', label:'По дням'},
   {id:'month', label:'По месяцам'},
   {id:'year', label:'По годам'},
@@ -423,7 +426,9 @@ function initMobileFilters(){
 function buildTabs(){
   const box = $('tabs'); box.innerHTML = '';
   TABS.forEach(t=>{
-    const b=document.createElement('button'); b.textContent=t.label; b.dataset.tab=t.id;
+    const b=document.createElement('button'); b.dataset.tab=t.id;
+    if(t.id==='now') b.innerHTML='<span class="tab-dot" aria-hidden="true">●</span>'+esc(t.label);
+    else b.textContent=t.label;
     b.onclick=()=>selectTab(t.id); box.appendChild(b);
   });
   if(window.__role==='admin'){
