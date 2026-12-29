@@ -42,7 +42,10 @@ header.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;g
 /* logo kept as is (not part of restyle) */
 .logo{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;letter-spacing:.2px}
 a.logo{text-decoration:none;color:var(--text)}
-.logo .mark{width:38px;height:38px;border-radius:11px;display:block;flex:none;box-shadow:0 6px 18px rgba(200,245,96,.18)}
+.logo .mark{width:38px;height:38px;border-radius:11px;display:block;flex:none;box-shadow:none}
+.logo .mark-plate{display:none}
+body.light .logo .mark-plate{display:block}
+body.light .logo .mark-free{display:none}
 .logo small{display:block;font-size:11px;color:var(--dim);font-weight:400;letter-spacing:.2px}
 .spacer{flex:1}
 .theme-btn{background:rgba(255,255,255,.035);border:1px solid var(--line);color:var(--text);border-radius:11px;padding:7px 12px;font:700 11px var(--font-body);transition:.15s}
@@ -251,7 +254,7 @@ body.light .agg-badge{color:#8a5600;background:rgba(240,170,60,.20);border-color
 
 <div class="sticky-top" id="stickyTop">
 <header class="appbar">
-  <a class="logo" href="/" title="IceCastLogger — статистика потоков DiscoveryFM"><img class="mark" src="/logo.svg" alt="DiscoveryFM IceCastLogger" width="38" height="38"><div><span class="logo-brand">DiscoveryFM </span><span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></a>
+  <a class="logo" href="/" title="IceCastLogger — статистика потоков DiscoveryFM"><img class="mark mark-free" src="/logo-mark.svg" alt="DiscoveryFM IceCastLogger" width="38" height="38"><img class="mark mark-plate" src="/logo.svg" alt="DiscoveryFM IceCastLogger" width="38" height="38"><div><span class="logo-brand">DiscoveryFM </span><span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></a>
   <div class="spacer"></div>
   <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀ Светлая</button>
   <div id="userBlock" class="user hidden"><span class="chip" id="userRole">—</span> <b id="userName"></b> <button class="btn sm ghost" onclick="logout()">Выйти</button></div>

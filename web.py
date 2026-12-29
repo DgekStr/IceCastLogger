@@ -558,6 +558,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file(os.path.join(BASE_DIR, "favicon.svg"), "image/svg+xml")
         if path == "/logo.svg":
             return self._send_file(os.path.join(BASE_DIR, "logo.svg"), "image/svg+xml")
+        if path == "/logo-mark.svg":
+            return self._send_file(os.path.join(BASE_DIR, "logo-mark.svg"), "image/svg+xml")
         if path == "/logo.png":
             return self._send_file(os.path.join(BASE_DIR, "docs", "logo.png"), "image/png")
         if path.startswith("/api/"):
