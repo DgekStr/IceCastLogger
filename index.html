@@ -368,7 +368,8 @@ body.light .agg-badge{color:#8a5600;background:rgba(240,170,60,.20);border-color
   </div>
 
   <div id="tab_events" class="tab-pane hidden">
-    <div class="section-title">События (детально, до 2000 строк)</div>
+    <div class="section-title">События (детально)</div>
+    <div class="hint">Фильтры по всем столбцам и сортировка кликом по заголовку — серверные (по всей базе). Лимит строк выбирается внизу таблицы.</div>
     <div id="events_table" class="panel"></div>
   </div>
 
@@ -770,6 +771,83 @@ function renderIpdTable(){
   $('ipday_table').innerHTML = h;
 }
 
+// ---------- События: серверные фильтры и сортировка по всем столбцам ----------
+let EV_SORT = {key_:'ts', dir:-1};
+let EV_LIMIT = 2000;
+let EV_FILTERS = {ts_from:'',ts_to:'',ip:'',real_ip:'',mount:'',client:'',status:'',bytes_min:'',bytes_max:'',dur_min:'',dur_max:'',country:'',city:'',ua:''};
+function evDefaultFilters(){ return {ts_from:'',ts_to:'',ip:'',real_ip:'',mount:'',client:'',status:'',bytes_min:'',bytes_max:'',dur_min:'',dur_max:'',country:'',city:'',ua:''}; }
+function evNormTs(v, isEnd){
+  v = (v||'').trim(); if(!v) return '';
+  if(v.length===16) return v.replace('T',' ') + (isEnd ? ':59' : ':00');
+  if(v.length===10) return v + (isEnd ? ' 23:59:59' : ' 00:00:00');
+  return v.replace('T',' ');
+}
+let _evTimer = null;
+function onEvFilter(key, val){
+  EV_FILTERS[key] = val;
+  clearTimeout(_evTimer);
+  _evTimer = setTimeout(()=>{ if(currentTab()==='events') loadEvents(); }, 450);
+}
+function sortEvents(key){
+  if(EV_SORT.key_===key) EV_SORT.dir *= -1; else { EV_SORT.key_ = key; EV_SORT.dir = 1; }
+  if(currentTab()==='events') loadEvents();
+}
+function onEvLimit(val){ EV_LIMIT = parseInt(val,10)||2000; if(currentTab()==='events') loadEvents(); }
+function resetEvFilters(){ EV_FILTERS = evDefaultFilters(); if(currentTab()==='events') loadEvents(); }
+function renderEventsTable(rows){
+  window._evRows = rows;
+  const f = EV_FILTERS, sd = EV_SORT;
+  const th = (key,label,cls)=>`<th class="${cls||''} sortable" onclick="sortEvents('${key}')">${label}${sd.key_===key?(sd.dir>0?' ▲':' ▼'):''}</th>`;
+  const inp = (key,ph,type)=>`<input value="${esc(f[key])}" type="${type||'text'}" placeholder="${esc(ph||'')}" oninput="onEvFilter('${key}',this.value)">`;
+  const dt = (key,title)=>`<input value="${esc(f[key])}" type="datetime-local" title="${title}" onchange="onEvFilter('${key}',this.value)">`;
+  const selStyle = 'width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 6px;font-size:11.5px';
+  const clientOpts = '<option value="">все</option><option value="agg"'+(f.client==='agg'?' selected':'')+'>🔁 агрегатор</option><option value="browser"'+(f.client==='browser'?' selected':'')+'>🌐 браузер</option>';
+  let h = '<div class="table-scroll"><table><thead><tr>'+
+    th('ts','Время')+th('ip','IP')+th('real_ip','Реальный IP')+th('mount','Поток')+th('client','Клиент')+th('status','Статус','num')+th('bytes','Байты','num')+th('dur_sec','Длит., с','num')+th('country','Страна')+th('city','Город')+th('ua','User-Agent')+
+    '</tr><tr class="colfilter-row">'+
+    `<td><div class="two">${dt('ts_from','время с…')}${dt('ts_to','время по…')}</div></td>`+
+    `<td>${inp('ip','IP…')}</td>`+
+    `<td>${inp('real_ip','реальный IP…')}</td>`+
+    `<td>${inp('mount','поток…')}</td>`+
+    `<td><select onchange="onEvFilter('client',this.value)" style="${selStyle}">${clientOpts}</select></td>`+
+    `<td>${inp('status','200','number')}</td>`+
+    `<td><div class="two">${inp('bytes_min','от','number')}${inp('bytes_max','до','number')}</div></td>`+
+    `<td><div class="two">${inp('dur_min','от','number')}${inp('dur_max','до','number')}</div></td>`+
+    `<td>${inp('country','страна…')}</td>`+
+    `<td>${inp('city','город…')}</td>`+
+    `<td>${inp('ua','UA…')}</td>`+
+    '</tr></thead><tbody>';
+  if(!rows.length) h += '<tr><td colspan="11" class="muted" style="padding:16px">Нет событий (или фильтр ничего не нашёл)</td></tr>';
+  rows.forEach(r=>{
+    const agg = !!r.is_aggregator;
+    h += `<tr class="${agg?'agg-row':''}"><td>${esc(r.ts)}</td><td><span class="mono">${esc(r.ip)}</span></td><td><span class="mono">${esc(r.real_ip)}</span></td><td>${esc(r.mount)}</td><td>${clientBadge(agg?'aggregator':'browser')}</td>`+
+      `<td class="num">${r.status}</td><td class="num" title="${fmtNum(r.bytes)} байт">${fmtBytes(r.bytes)}</td><td class="num">${fmtNum(r.dur_sec)}</td>`+
+      `<td>${esc(r.country||'—')}</td><td>${esc(r.city||'—')}</td><td>${esc((r.ua||'—').slice(0,120))}</td></tr>`;
+  });
+  const limOpts = [500,2000,10000,50000].map(n=>`<option value="${n}"${EV_LIMIT===n?' selected':''}>${n}</option>`).join('');
+  h += '</tbody></table></div><div class="colfilter-actions"><button class="btn sm" onclick="loadEvents()">Обновить</button><button class="btn sm" onclick="resetEvFilters()">Сбросить фильтры</button>'+
+       '<span class="hint" style="margin:0">Показано: '+fmtNum(rows.length)+' · сортировка: '+esc(EV_SORT.key_)+' '+(EV_SORT.dir>0?'▲':'▼')+' · фильтры и сортировка серверные (по всей базе)</span>'+
+       '<span style="margin-left:auto;display:inline-flex;gap:6px;align-items:center;font-size:11px;color:var(--dim)">строк: <select onchange="onEvLimit(this.value)" style="'+selStyle+';width:auto">'+limOpts+'</select></span></div>';
+  $('events_table').innerHTML = h;
+}
+async function loadEvents(){
+  const f = EV_FILTERS;
+  const p = (k,v)=> v!=='' && v!==undefined && v!==null ? '&'+k+'='+encodeURIComponent(v) : '';
+  let q = baseQs() + p('ev_ts_from', evNormTs(f.ts_from,false)) + p('ev_ts_to', evNormTs(f.ts_to,true))
+    + p('ev_ip', f.ip.trim()) + p('ev_real_ip', f.real_ip.trim()) + p('ev_mount', f.mount.trim())
+    + p('ev_client', f.client) + p('ev_status', f.status.trim())
+    + p('ev_bytes_min', f.bytes_min.trim()) + p('ev_bytes_max', f.bytes_max.trim())
+    + p('ev_dur_min', f.dur_min.trim()) + p('ev_dur_max', f.dur_max.trim())
+    + p('ev_country', f.country.trim()) + p('ev_city', f.city.trim()) + p('ev_ua', f.ua.trim())
+    + '&sort='+encodeURIComponent(EV_SORT.key_)+'&dir='+(EV_SORT.dir>0?'asc':'desc')+'&limit='+EV_LIMIT;
+  try{
+    const j = await api('events?'+q);
+    renderEventsTable(j.rows || []);
+  }catch(e){
+    $('events_table').innerHTML = '<div class="panel-pad muted">Ошибка загрузки событий: '+esc(e&&e.message||e)+'</div>';
+  }
+}
+
 async function refreshTab(id){
   const q = baseQs();
   if(id==='day'){ const j=await api('by_period?period=day&'+q); renderDays(j.rows); }
@@ -780,7 +858,7 @@ async function refreshTab(id){
   if(id==='ipday'){ const j=await api('by_ip_day?'+q); IPD_ROWS = j.rows || []; applyIpdSort(); }
   if(id==='mount'){ const j=await api('by_mount?'+q); $('mount_table').innerHTML=tableHTML(['Поток','Сессий','Время прослушивания','Трафик'], j.rows.map(r=>[esc(r.mount),fmtNum(r.sessions),fmtSec(r.listen_seconds),fmtBytes(r.bytes)])); }
   if(id==='geo'){ const j=await api('geo?'+q); $('geo_table').innerHTML=tableHTML(['Страна','Город','Сессий','Время прослушивания'], j.rows.map(r=>[esc(r.country||'—'), esc(r.city||'—'), fmtNum(r.sessions),fmtSec(r.listen_seconds)])); }
-  if(id==='events'){ const j=await api('events?'+q); $('events_table').innerHTML=tableHTML(['Время','IP','Реальный IP','Поток','Клиент','Статус','Байты','Длит., с','Страна','Город','User-Agent'], j.rows.map(r=>[esc(r.ts),`<span class="mono">${esc(r.ip)}</span>`,`<span class="mono">${esc(r.real_ip)}</span>`,esc(r.mount),clientBadge(r.is_aggregator?'aggregator':'browser'),r.status,fmtBytes(r.bytes),r.dur_sec,esc(r.country||'—'),esc(r.city||'—'),esc((r.ua||'').slice(0,90))])); }
+  if(id==='events'){ await loadEvents(); }
 }
 
 async function exportXlsx(){

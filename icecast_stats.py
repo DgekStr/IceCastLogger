@@ -786,10 +786,76 @@ def query_by_ip_day(con, filters, settings):
     return out
 
 
-def query_events(con, filters, settings, limit=5000):
+EV_SORT_MAP = {"ts": "ts", "ip": "ip", "real_ip": "real_ip", "mount": "mount",
+               "client": "is_aggregator", "status": "status", "bytes": "bytes",
+               "dur_sec": "dur_sec", "country": "country", "city": "city", "ua": "ua"}
+
+
+def query_events(con, filters, settings, limit=5000, sort=None, direction="desc"):
     sql, params = _where(filters, settings)
-    rows = con.execute("SELECT ts, ip, real_ip, mount, status, bytes, dur_sec, country, city, ua, is_aggregator "
-                       "FROM events WHERE " + sql + " ORDER BY ts DESC LIMIT ?", params + [limit]).fetchall()
+    ex = []
+    ep = []
+
+    def s(k):
+        return (filters.get(k) or "").strip()
+
+    def num(k):
+        v = s(k)
+        if v == "":
+            return None
+        try:
+            return float(v)
+        except Exception:
+            return None
+
+    if s("ev_ts_from"):
+        ex.append("ts >= ?")
+        ep.append(s("ev_ts_from"))
+    if s("ev_ts_to"):
+        ex.append("ts <= ?")
+        ep.append(s("ev_ts_to"))
+    for k, col in (("ev_ip", "ip"), ("ev_real_ip", "real_ip"), ("ev_mount", "mount"),
+                   ("ev_country", "country"), ("ev_city", "city"), ("ev_ua", "ua")):
+        v = s(k)
+        if v:
+            ex.append(col + " LIKE ?")
+            ep.append("%" + v + "%")
+    if s("ev_client") == "agg":
+        ex.append("is_aggregator=1")
+    elif s("ev_client") == "browser":
+        ex.append("is_aggregator=0")
+    if s("ev_status"):
+        st = s("ev_status")
+        if st.isdigit():
+            ex.append("status = ?")
+            ep.append(int(st))
+        else:
+            ex.append("CAST(status AS TEXT) LIKE ?")
+            ep.append("%" + st + "%")
+    v = num("ev_bytes_min")
+    if v is not None:
+        ex.append("bytes >= ?")
+        ep.append(v)
+    v = num("ev_bytes_max")
+    if v is not None:
+        ex.append("bytes <= ?")
+        ep.append(v)
+    v = num("ev_dur_min")
+    if v is not None:
+        ex.append("dur_sec >= ?")
+        ep.append(v)
+    v = num("ev_dur_max")
+    if v is not None:
+        ex.append("dur_sec <= ?")
+        ep.append(v)
+    if ex:
+        sql = sql + " AND " + " AND ".join(ex)
+    col = EV_SORT_MAP.get(sort or "", "ts")
+    d = "ASC" if (direction or "").lower() == "asc" else "DESC"
+    order = col + " " + d + ("" if col == "ts" else ", ts DESC")
+    rows = con.execute(
+        "SELECT ts, ip, real_ip, mount, status, bytes, dur_sec, country, city, ua, is_aggregator "
+        "FROM events WHERE " + sql + " ORDER BY " + order + " LIMIT ?", params + ep + [limit]).fetchall()
     return [dict(r) for r in rows]
 
 

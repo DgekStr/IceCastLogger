@@ -106,7 +106,7 @@ def _filters_from_qs(qs):
             return int(float(s(key)) * 60)
         except Exception:
             return None
-    return {
+    res = {
         "mounts": mounts,
         "date_from": s("date_from"),
         "date_to": s("date_to"),
@@ -126,6 +126,11 @@ def _filters_from_qs(qs):
         "hide_proxy_ips": s("hide_proxy_ips").lower() in ("1", "true", "yes", "on"),
         "client_kind": s("client_kind"),
     }
+    for k in ("ev_ts_from", "ev_ts_to", "ev_ip", "ev_real_ip", "ev_mount", "ev_client",
+              "ev_status", "ev_bytes_min", "ev_bytes_max", "ev_dur_min", "ev_dur_max",
+              "ev_country", "ev_city", "ev_ua"):
+        res[k] = s(k)
+    return res
 
 
 def handle_api(handler, path, qs):
@@ -377,10 +382,16 @@ def handle_api(handler, path, qs):
         json_resp(handler, {"ok": True, "rows": rows})
         return
     if path == "events":
-        limit = int(qs.get("limit", ["2000"])[0] or 2000)
-        rows = stats.query_events(con, filters, settings, limit)
+        try:
+            limit = int(qs.get("limit", ["2000"])[0] or 2000)
+        except Exception:
+            limit = 2000
+        limit = max(1, min(limit, 50000))
+        sort = qs.get("sort", ["ts"])[0]
+        direction = qs.get("dir", ["desc"])[0]
+        rows = stats.query_events(con, filters, settings, limit, sort, direction)
         con.close()
-        json_resp(handler, {"ok": True, "rows": rows})
+        json_resp(handler, {"ok": True, "rows": rows, "limit": limit, "sort": sort, "dir": direction})
         return
     if path == "mounts":
         allowed = stats.get_mounts(con, settings)
