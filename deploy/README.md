@@ -1,10 +1,10 @@
-﻿# Deploy — IceCastLogger 1.0.0b
+# Deploy — IceCastLogger 1.0.0b
 
 ## Файлы
 
 | Файл | Назначение |
 |---|---|
-| `apache/stat.discoveryfm.ru.conf` | vhost Apache на 192.168.0.150, `ProxyPass / http://127.0.0.1:8190/` |
+| `apache/stat.discoveryfm.ru.conf` | vhost Apache на 192.168.0.150, `ProxyPass / http://127.0.0.1:8190/`. **Важно:** использовать `<VirtualHost *>`, как у остальных сайтов на .150; с `<VirtualHost *:80>` Apache выделяет отдельную группу порта 80 и начинает отдавать этот vhost вместо discoveryfm.ru |
 | `nginx/stat.discoveryfm.ru.conf` | сайт на прокси 192.168.0.15: HTTPS → Apache .150:80, сертификат Let's Encrypt |
 | `nginx/icecast-stats.conf` | `log_format icecaststats` с реальным IP + `$request_time` |
 | `systemd/icecastlogger.service` | systemd-юнит для сервиса на .150 |
