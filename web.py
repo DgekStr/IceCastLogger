@@ -548,6 +548,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file(os.path.join(BASE_DIR, "favicon.svg"), "image/svg+xml")
         if path == "/favicon.svg":
             return self._send_file(os.path.join(BASE_DIR, "favicon.svg"), "image/svg+xml")
+        if path == "/logo.svg":
+            return self._send_file(os.path.join(BASE_DIR, "logo.svg"), "image/svg+xml")
+        if path == "/logo.png":
+            return self._send_file(os.path.join(BASE_DIR, "docs", "logo.png"), "image/png")
         if path.startswith("/api/"):
             return handle_api(self, path[len("/api/"):].split("?")[0], parse_qs(parsed.query))
         self.send_error(404)

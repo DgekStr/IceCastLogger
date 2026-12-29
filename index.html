@@ -41,7 +41,8 @@ body.light{background:
 header.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0 12px;margin-bottom:6px;background:linear-gradient(180deg,var(--bg) 80%,transparent);border-bottom:1px solid var(--line)}
 /* logo kept as is (not part of restyle) */
 .logo{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;letter-spacing:.2px}
-.logo .mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--accent),#8e6bff);display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;box-shadow:0 4px 14px rgba(77,163,255,.35)}
+a.logo{text-decoration:none;color:var(--text)}
+.logo .mark{width:38px;height:38px;border-radius:11px;display:block;flex:none;box-shadow:0 6px 18px rgba(200,245,96,.18)}
 .logo small{display:block;font-size:11px;color:var(--dim);font-weight:400;letter-spacing:.2px}
 .spacer{flex:1}
 .theme-btn{background:rgba(255,255,255,.035);border:1px solid var(--line);color:var(--text);border-radius:11px;padding:7px 12px;font:700 11px var(--font-body);transition:.15s}
@@ -238,7 +239,7 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 
 <div class="sticky-top" id="stickyTop">
 <header class="appbar">
-  <div class="logo"><div class="mark">◉</div><div><span class="logo-brand">DiscoveryFM </span><span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></div>
+  <a class="logo" href="/" title="IceCastLogger — статистика потоков DiscoveryFM"><img class="mark" src="/logo.svg" alt="DiscoveryFM IceCastLogger" width="38" height="38"><div><span class="logo-brand">DiscoveryFM </span><span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></a>
   <div class="spacer"></div>
   <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀ Светлая</button>
   <div id="userBlock" class="user hidden"><span class="chip" id="userRole">—</span> <b id="userName"></b> <button class="btn sm ghost" onclick="logout()">Выйти</button></div>

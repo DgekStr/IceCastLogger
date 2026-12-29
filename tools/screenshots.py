@@ -14,7 +14,8 @@ async def main():
     os.makedirs(OUT, exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=["--no-sandbox", "--disable-gpu"])
-        ctx = await browser.new_context(viewport={"width": 1500, "height": 950}, device_scale_factor=1)
+        ctx = await browser.new_context(viewport={"width": 1500, "height": 950}, device_scale_factor=1,
+                                        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
         page = await ctx.new_page()
         await page.goto(BASE + "/", wait_until="domcontentloaded")
         status = await page.evaluate(
