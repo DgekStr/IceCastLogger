@@ -495,7 +495,7 @@ def handle_api(handler, path, qs):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "DiscoveryStats/1.0"
+    server_version = "IceCastLogger/1.0.1"
 
     def end_headers(self):
         # never index / archive / cache the service pages or API responses

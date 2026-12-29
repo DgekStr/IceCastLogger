@@ -1,4 +1,4 @@
-# Deploy — IceCastLogger 1.0.0b
+# Deploy — IceCastLogger 1.0.1
 
 ## Файлы
 
