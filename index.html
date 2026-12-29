@@ -262,10 +262,12 @@ body.light .agg-badge{color:#8a5600;background:rgba(240,170,60,.20);border-color
 <div id="loginView" class="login hidden">
   <h1>Вход</h1>
   <div class="desc">IceCastLogger — статистика потоков DiscoveryFM</div>
-  <input id="l_user" placeholder="Логин" autocomplete="username">
-  <input id="l_pass" type="password" placeholder="Пароль" autocomplete="current-password">
-  <div class="err" id="l_err"></div>
-  <button class="btn primary" onclick="login()">Войти</button>
+  <form id="loginForm" onsubmit="login(); return false;" autocomplete="on" style="margin:0">
+    <input id="l_user" name="username" placeholder="Логин" autocomplete="username" autofocus>
+    <input id="l_pass" name="password" type="password" placeholder="Пароль" autocomplete="current-password">
+    <div class="err" id="l_err"></div>
+    <button class="btn primary" type="submit" id="loginBtn">Войти</button>
+  </form>
 </div>
 
 <div id="appView" class="hidden">
@@ -777,9 +779,27 @@ async function exportXlsx(){
 }
 
 // ---- auth ----
-function showLogin(){ $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); $('userBlock').classList.add('hidden'); }
+function showLogin(){ $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); $('userBlock').classList.add('hidden'); setTimeout(()=>{ const el=$('l_user'); if(el && !el.value) el.focus(); }, 60); }
 function showApp(role,name){ $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userBlock').classList.remove('hidden'); $('userName').textContent=name||'—'; $('userRole').textContent=role==='admin'?'Администратор':'Пользователь'; window.__role=role; applyTheme(); buildTabs(); selectTab('day'); }
-async function login(){ $('l_err').textContent=''; const j = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('l_user').value.trim(),password:$('l_pass').value})}).then(r=>r.status===401?{ok:false}:r.json()).catch(()=>({ok:false})); if(j&&j.ok) showApp(j.user.role,j.user.name); else $('l_err').textContent='Неверный логин/пароль'; }
+let _loginBusy = false;
+async function login(){
+  if(_loginBusy) return;
+  _loginBusy = true;
+  const btn = $('loginBtn'); if(btn) btn.disabled = true;
+  $('l_err').textContent = '';
+  try{
+    const j = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('l_user').value.trim(),password:$('l_pass').value})})
+      .then(async r => r.status===401 ? {ok:false} : r.json())
+      .catch(()=>({ok:false}));
+    if(j && j.ok){
+      $('l_pass').value = '';
+      showApp(j.user.role, j.user.name);
+    } else {
+      $('l_err').textContent = 'Неверный логин/пароль';
+    }
+  }catch(e){ $('l_err').textContent = 'Ошибка сети'; }
+  finally { _loginBusy = false; if(btn) btn.disabled = false; }
+}
 function logout(){ fetch('/api/logout').then(()=>{ document.cookie='discovery_stats_token=; Max-Age=0; path=/'; showLogin(); }); }
 
 // ---- settings (admin) ----
