@@ -145,6 +145,19 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 .sc-body{padding:14px 18px}
 .sc-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line)}
 .logbox{max-height:240px;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dim);white-space:pre-wrap;line-height:1.6}
+/* live "слушают сейчас" */
+.now-bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--radius);padding:13px 18px;margin-bottom:16px;box-shadow:var(--shadow);cursor:pointer;transition:border-color .15s,transform .15s}
+.now-bar:hover{border-color:var(--tab-active-border);transform:translateY(-1px)}
+.now-main{display:flex;align-items:center;gap:10px;flex:none}
+.live-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(200,245,96,.18);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 3px rgba(200,245,96,.18)}50%{box-shadow:0 0 0 7px rgba(200,245,96,.06)}}
+.now-title{font:800 11px var(--font-body);text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+.now-total{font-family:var(--font-display);font-size:22px;font-weight:560;letter-spacing:-.02em;color:var(--text)}
+.now-sub{font-size:11px;color:var(--dim)}
+.now-chips{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.now-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:20px;border:1px solid var(--line);background:var(--input-bg);font:700 11.5px var(--font-body);color:var(--text)}
+.now-chip b{color:var(--accent);font-size:13px}
+.now-go{font:800 11px var(--font-body);color:var(--accent);white-space:nowrap}
 </style>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.2.8/index.css">
@@ -201,6 +214,18 @@ body.light .settings-card .sc-head{background:var(--panel2)}
     <div class="card"><div class="label">Уникальных IP</div><div class="big" id="c_ips">—</div></div>
     <div class="card"><div class="label">Суммарное время прослушивания</div><div class="big" id="c_time">—</div></div>
     <div class="card"><div class="label">Трафик</div><div class="big" id="c_bytes">—</div></div>
+  </div>
+
+  <div class="now-bar" id="now_bar" onclick="selectTab('now')" title="Нажмите — подробная статистика по слушателям">
+    <div class="now-main"><span class="live-dot"></span><span class="now-title">Слушают сейчас</span><span class="now-total" id="now_total">—</span><span class="now-sub" id="now_sub"></span></div>
+    <div class="now-chips" id="now_chips"></div>
+    <div class="now-go">Подробно →</div>
+  </div>
+
+  <div id="tab_now" class="tab-pane hidden">
+    <div class="section-title">Слушают сейчас — подробно</div>
+    <div class="hint" id="now_hint">Данные напрямую из Icecast (status-json + admin/listclients), обновление каждые 30 секунд. Фильтры по столбцам — в строке под заголовками, сортировка — клик по заголовку.</div>
+    <div id="now_table" class="panel"><div class="panel-pad muted">Загрузка…</div></div>
   </div>
 
   <div id="tab_day" class="tab-pane">
@@ -271,6 +296,7 @@ const fmtBytes = b => { if(!b) return '0'; const u=['Б','КБ','МБ','ГБ']; 
 const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
 const TABS = [
+  {id:'now', label:'● Слушают сейчас'},
   {id:'day', label:'По дням'},
   {id:'month', label:'По месяцам'},
   {id:'year', label:'По годам'},
@@ -306,10 +332,12 @@ function selectTab(id){
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.add('hidden'));
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===id));
   $('tab_'+id)?.classList.remove('hidden');
-  const hideGlobal = (id === 'settings');
+  const hideGlobal = (id === 'settings' || id === 'now');
   const gf = document.querySelector('.filters'); if(gf) gf.classList.toggle('hidden', hideGlobal);
   const gc = document.querySelector('.cards'); if(gc) gc.classList.toggle('hidden', hideGlobal);
+  const gn = document.querySelector('.now-bar'); if(gn) gn.classList.toggle('hidden', id==='settings' || id==='now');
   if(id==='settings' && window.__role==='admin') renderSettings();
+  if(id==='now') refreshNow();
   if(['day','month','year','hour','ip','ipday','mount','geo','events'].includes(id)) refreshTab(id);
 }
 
@@ -381,6 +409,75 @@ async function loadSelects(){
     sel.appendChild(ph);
     j.mounts.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
   }catch(e){}
+}
+
+// ---------- Слушают сейчас (live из Icecast) ----------
+let NOW_DATA = {listeners:[], mounts:[], total:0, generated_at:'', auth_error:false};
+let NOW_FILTERS = {ip:'', country:'', city:'', mount:'', ua:'', min:''};
+let NOW_SORT = {key_:'connected_sec', dir:-1};
+function fmtHms(sec){
+  sec = Math.max(0, Math.round(sec||0));
+  const h=Math.floor(sec/3600), m=Math.floor((sec%3600)/60), s=sec%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+async function refreshNow(){
+  try{
+    const j = await api('now');
+    NOW_DATA = j;
+    renderNowBar();
+    if(currentTab()==='now') renderNowTable();
+  }catch(e){
+    const t=$('now_total'); if(t) t.textContent='—';
+    const c=$('now_chips'); if(c) c.innerHTML='<span class="now-chip" style="color:var(--red)">нет связи с Icecast</span>';
+    if(currentTab()==='now'){ $('now_table').innerHTML='<div class="panel-pad muted">Нет связи с Icecast: '+esc(e&&e.message||e)+'</div>'; }
+  }
+}
+function renderNowBar(){
+  const total = (NOW_DATA && typeof NOW_DATA.total==='number') ? NOW_DATA.total : 0;
+  $('now_total').textContent = fmtNum(total);
+  $('now_sub').textContent = ('на ' + (NOW_DATA.generated_at||'').split(' ').pop());
+  const chips = (NOW_DATA.mounts||[]).map(m=>`<span class="now-chip">${esc(m.mount)} <b>${fmtNum(m.listeners)}</b></span>`).join('');
+  $('now_chips').innerHTML = chips || '<span class="now-chip muted">нет активных потоков</span>';
+}
+function onNowFilter(key,val){ NOW_FILTERS[key]=val; renderNowTable(); }
+function sortNow(key){
+  if(NOW_SORT.key_===key) NOW_SORT.dir*=-1; else { NOW_SORT.key_=key; NOW_SORT.dir=1; }
+  renderNowTable();
+}
+function renderNowTable(){
+  const f = NOW_FILTERS;
+  let rows = (NOW_DATA.listeners||[]).filter(l=>{
+    if(f.ip && !(l.ip||'').toLowerCase().includes(f.ip.toLowerCase())) return false;
+    if(f.country && !(l.country||'').toLowerCase().includes(f.country.toLowerCase())) return false;
+    if(f.city && !(l.city||'').toLowerCase().includes(f.city.toLowerCase())) return false;
+    if(f.mount && l.mount!==f.mount) return false;
+    if(f.ua && !(l.ua||'').toLowerCase().includes(f.ua.toLowerCase())) return false;
+    if(f.min){ const m=parseFloat(String(f.min).replace(',','.')); if(!isNaN(m) && (l.connected_sec||0) < m*60) return false; }
+    return true;
+  });
+  const s = NOW_SORT;
+  rows = rows.slice().sort((a,b)=>{ let va=a[s.key_], vb=b[s.key_]; if(typeof va==='string') va=va.toLowerCase(); if(typeof vb==='string') vb=vb.toLowerCase(); if(va<vb) return -1*s.dir; if(va>vb) return 1*s.dir; return 0; });
+  const th = (key,label,cls)=>`<th class="${cls||''} sortable" onclick="sortNow('${key}')">${label}${s.key_===key?(s.dir>0?' ▲':' ▼'):''}</th>`;
+  const mounts = (NOW_DATA.mounts||[]).map(m=>m.mount);
+  const mountOpts = '<option value="">все</option>' + mounts.map(m=>`<option value="${esc(m)}"${f.mount===m?' selected':''}>${esc(m)}</option>`).join('');
+  let h = '<div class="table-scroll"><table><thead><tr>'+
+    th('ip','IP')+th('country','Страна')+th('city','Город')+th('mount','Поток')+th('started_at','Время подключения')+th('connected_sec','Время прослушивания','num')+th('ua','User-Agent')+
+    '</tr><tr class="colfilter-row">'+
+    `<td><input value="${esc(f.ip)}" placeholder="IP…" oninput="onNowFilter('ip',this.value)"></td>`+
+    `<td><input value="${esc(f.country)}" placeholder="страна…" oninput="onNowFilter('country',this.value)"></td>`+
+    `<td><input value="${esc(f.city)}" placeholder="город…" oninput="onNowFilter('city',this.value)"></td>`+
+    `<td><select onchange="onNowFilter('mount',this.value)" style="width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 7px;font-size:12px">${mountOpts}</select></td>`+
+    '<td></td>'+
+    `<td><input value="${esc(f.min)}" type="number" min="0" placeholder="от мин" oninput="onNowFilter('min',this.value)"></td>`+
+    `<td><input value="${esc(f.ua)}" placeholder="UA…" oninput="onNowFilter('ua',this.value)"></td>`+
+    '</tr></thead><tbody>';
+  if(!rows.length) h += '<tr><td colspan="7" class="muted" style="padding:16px">' + (NOW_DATA.auth_error ? 'Нет доступа к Icecast admin (проверьте icecast_admin_user/password в настройках)' : 'Сейчас никто не слушает (или фильтр ничего не нашёл)') + '</td></tr>';
+  rows.forEach(l=>{
+    h += `<tr><td><span class="mono">${esc(l.ip||'—')}</span></td><td>${esc(l.country||'—')}</td><td>${esc(l.city||'—')}</td><td>${esc(l.mount)}</td>`+
+      `<td>${esc(l.started_at||'—')}</td><td class="num">${fmtHms(l.connected_sec)}</td><td>${esc((l.ua||'—').slice(0,120))}</td></tr>`;
+  });
+  h += '</tbody></table></div><div class="colfilter-actions"><button class="btn sm" onclick="refreshNow()">Обновить</button><span class="hint" style="margin:0">Показано: '+fmtNum(rows.length)+' из '+fmtNum((NOW_DATA.listeners||[]).length)+' · данные на '+(NOW_DATA.generated_at||'—')+'</span></div>';
+  $('now_table').innerHTML = h;
 }
 
 function tableHTML(headers, rows, opts={}){
@@ -572,6 +669,9 @@ async function renderSettings(){
   h.push(srow('Icecast — ключ SSH', 'путь к приватному ключу', sinput('icecast.key', s.icecast.key)));
   h.push(srow('Icecast — каталог логов', '', sinput('icecast.logdir', s.icecast.logdir)));
   h.push(srow('Icecast — файл access.log', '', sinput('icecast.access_log', s.icecast.access_log)));
+  h.push(srow('Icecast API для «Слушают сейчас»', 'URL status-json (по умолчанию http://127.0.0.1:8000)', sinput('live_url', s.live_url || 'http://127.0.0.1:8000')));
+  h.push(srow('Icecast — админ (логин)', 'для admin/listclients (живые слушатели)', sinput('icecast_admin_user', s.icecast_admin_user || 'admin')));
+  h.push(srow('Icecast — админ (пароль)', 'хранится в settings.json, в браузер не отдаётся другим ролям', sinput('icecast_admin_password', s.icecast_admin_password || '', 'password')));
   h.push(srow('nginx-прокси — хост', '', sinput('nginx_proxy.host', s.nginx_proxy.host)));
   h.push(srow('nginx-прокси — пользователь SSH', '', sinput('nginx_proxy.user', s.nginx_proxy.user)));
   h.push(srow('nginx-прокси — ключ SSH', '', sinput('nginx_proxy.key', s.nginx_proxy.key)));
@@ -656,6 +756,8 @@ async function collectNow(){ try{ await api('collect'); $('settingsHint').textCo
     else { showLogin(); return; }
     await loadSelects();
     await refreshCards();
+    await refreshNow();
+    setInterval(()=>{ if(window.__role && currentTab()!=='settings') refreshNow(); }, 30000);
   }catch(e){ showLogin(); }
 })();
 </script>

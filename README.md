@@ -11,6 +11,7 @@
 - **Статистика по потокам**: сессии (заходы слушателей), суммарное время прослушивания, трафик, уникальные IP.
 - **Выбор потоков для статистики**: в «Настройках» чекбоксами отмечаются потоки, которые учитываются и показываются в статистике (по умолчанию `/discovery256.mp3`, `/discovery128.mp3`, `/discovery`). Плейлисты `.m3u/.xspf`, `/status-json.xsl` и служебные пути в статистику не попадают.
 - **Favicon** (SVG + ICO, радиоволны в фирменном лаймовом стиле).
+- **«Слушают сейчас»** — живой блок: общее число слушателей и по потокам (обновление каждые 30 с); клик открывает подробную таблицу: IP, страна, город, поток, время подключения, время прослушивания, User-Agent — с фильтрами по столбцам, сортировкой и кнопкой обновления. Данные берутся напрямую из Icecast (`status-json.xsl` + `admin/listclients`).
 - **Реальные IP слушателей** даже за nginx-прокси (X-Forwarded-For + Icecast-kh), гео по IP (ip-api.com, кэш в SQLite): страна/город, координаты.
 - **Разрезы**: по дням, месяцам, годам, произвольно (по часам за выбранный период); «IP × дни».
 - **По IP**: все данные суммируются по IP (сессии, время, первый/последний заход, потоки, гео).
@@ -42,6 +43,11 @@
 | ![settings](docs/screenshots/06-settings.png) | ![settings light](docs/screenshots/07-settings-light.png) |
 
 ![geo](docs/screenshots/09-geo.png)
+
+| «Слушают сейчас» | Настройки (новые поля Icecast API) |
+|---|---|
+| ![now](docs/screenshots/10-now-listening.png) | ![settings](docs/screenshots/06-settings.png) |
+
 
 ## Архитектура
 
@@ -110,6 +116,8 @@ Windows: `run_service.bat` (запуск), `install_service.ps1` — регис�
 | `icecast.host/user/key/logdir/access_log` | параметры SSH и путь к `access.log` Icecast; `host: "local"` — читать локально (для .150) |
 | `nginx_proxy.host/user/key/logdir/stats_log/data_log` | параметры SSH и имена логов nginx-прокси |
 | `proxy_ip` | IP прокси, который скрывается при «скрывать IP прокси» |
+| `live_url` | URL Icecast для «Слушают сейчас» (например `http://127.0.0.1:8000`) |
+| `icecast_admin_user`, `icecast_admin_password` | админ Icecast для `admin/listclients` (живые слушатели) |
 | `mounts` | потоки, учитываемые в статистике (белый список; UI настроек — чекбоксы) |
 | `geo_batch_url` | URL батч-API гео (по умолчанию ip-api.com) |
 | `include_monitors` | учитывать мониторы/боты по умолчанию |
@@ -128,6 +136,7 @@ Windows: `run_service.bat` (запуск), `install_service.ps1` — регис�
 | `GET /api/status` | статус сервиса, список потоков, текущий пользователь |
 | `POST /api/login` `{login,password}` | вход |
 | `GET /api/logout` | выход |
+| `GET /api/now` | живые слушатели: IP, гео, город, поток, время подключения/прослушивания, UA |
 | `GET /api/totals` | итоги по фильтрам |
 | `GET /api/by_period?period=day\|month\|year\|hour` | разрез по периодам |
 | `GET /api/by_ip` | сводка по IP (фильтры: `ip,country,city,sessions_min,sessions_max,listen_min,listen_max,first_from,first_to,last_from,last_to`) |

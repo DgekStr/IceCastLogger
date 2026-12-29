@@ -40,5 +40,8 @@
       "name": "Пользователь",
       "token": ""
     }
-  }
+  },
+  "live_url": "http://127.0.0.1:8000",
+  "icecast_admin_user": "admin",
+  "icecast_admin_password": ""
 }

@@ -37,6 +37,16 @@ async def main():
         await page.click("#themeBtn")
         await page.wait_for_timeout(400)
 
+        # live: "Слушают сейчас" detail
+        await page.click("#now_bar")
+        await page.wait_for_selector("#now_table table", timeout=15000)
+        await page.wait_for_timeout(1200)
+        await page.screenshot(path=os.path.join(OUT, "10-now-listening.png"))
+        print("10 done")
+        await page.click("#tabs button[data-tab='day']")
+        await page.wait_for_selector("#day_table .day-row", timeout=15000)
+        await page.wait_for_timeout(800)
+
         # day detail: click latest day (first row = newest because default sort by day desc)
         await page.click("#day_table .day-row")
         await page.wait_for_selector(".detail-row .detail-sum", timeout=20000)

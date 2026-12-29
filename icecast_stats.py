@@ -179,6 +179,9 @@ DEFAULT_SETTINGS = {
     "proxy_ip": "192.168.0.15",
     "kh_cutover_ts": "",
     "nginx_stats_start_ts": "",
+    "live_url": "http://127.0.0.1:8000",
+    "icecast_admin_user": "admin",
+    "icecast_admin_password": "",
     "icecast": {
         "host": "192.168.0.150",
         "user": "discovery",
@@ -762,6 +765,104 @@ def list_all_mounts(con, settings=None):
         " GROUP BY mount HAVING COALESCE(SUM(dur_sec),0) >= 60 ORDER BY mount").fetchall()
     out = list(dict.fromkeys(allowed + [r["mount"] for r in rows]))
     return out
+
+
+def _http_get(url, timeout=8, user=None, password=None):
+    import urllib.request
+    import base64 as _b64
+    req = urllib.request.Request(url)
+    if user is not None:
+        tok = _b64.b64encode((str(user) + ":" + str(password or "")).encode("utf-8")).decode("ascii")
+        req.add_header("Authorization", "Basic " + tok)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
+def _live_base(settings):
+    url = (settings.get("live_url") or "").strip().rstrip("/")
+    if url:
+        return url
+    host = ((settings.get("icecast") or {}).get("host") or "127.0.0.1").strip()
+    if host.lower() in ("local", "localhost", "0.0.0.0"):
+        host = "127.0.0.1"
+    return "http://" + host + ":8000"
+
+
+def fetch_live_listeners(settings, con):
+    """Current listeners ("Слушают сейчас") straight from Icecast:
+    status-json.xsl (mounts/counts) + admin/listclients XML (IP, UA, Connected seconds),
+    geo enriched from the geo_cache (missing IPs resolved via ip-api batch)."""
+    import xml.etree.ElementTree as ET
+    from urllib.parse import urlparse, quote
+    base = _live_base(settings)
+    raw = _http_get(base + "/status-json.xsl")
+    data = json.loads(raw)
+    ic = data.get("icestats") or {}
+    src = ic.get("source")
+    if src is None:
+        sources = []
+    elif isinstance(src, list):
+        sources = src
+    else:
+        sources = [src]
+    mounts = []
+    for s in sources:
+        if not isinstance(s, dict):
+            continue
+        m = urlparse(s.get("listenurl") or "").path
+        if not m:
+            continue
+        mounts.append({"mount": m, "listeners": int(s.get("listeners") or 0)})
+    allowed = [m for m in (settings.get("mounts") or []) if m]
+    if allowed:
+        mounts = [x for x in mounts if x["mount"] in allowed]
+    mounts.sort(key=lambda x: (-x["listeners"], x["mount"]))
+    admin_user = settings.get("icecast_admin_user") or ""
+    admin_pass = settings.get("icecast_admin_password") or ""
+    listeners = []
+    now_ts = time.time()
+    auth_error = False
+    for mi in mounts:
+        if mi["listeners"] <= 0:
+            continue
+        try:
+            x = _http_get(base + "/admin/listclients?mount=" + quote(mi["mount"], safe="/"),
+                          user=admin_user, password=admin_pass)
+            root = ET.fromstring(x)
+        except Exception as e:
+            if "401" in str(e) or "403" in str(e):
+                auth_error = True
+            continue
+        for l in root.iter("listener"):
+            def g(tag):
+                e = l.find(tag)
+                return (e.text or "").strip() if e is not None and e.text else ""
+            ip = g("IP")
+            ua = g("UserAgent")
+            conn = g("Connected")
+            lid = g("ID")
+            try:
+                conn_s = int(float(conn))
+            except Exception:
+                conn_s = 0
+            started = datetime.fromtimestamp(now_ts - conn_s)
+            listeners.append({"id": lid, "mount": mi["mount"], "ip": ip, "ua": ua,
+                              "connected_sec": conn_s, "started_at": started.strftime("%Y-%m-%d %H:%M:%S"),
+                              "country": "", "city": ""})
+    try:
+        ips = [l["ip"] for l in listeners if l["ip"]]
+        resolve_geo_batch(con, ips, settings)
+        geo = {r["ip"]: r for r in con.execute("SELECT ip,country,city FROM geo_cache").fetchall()}
+    except Exception:
+        geo = {}
+    for l in listeners:
+        g = geo.get(l["ip"])
+        if g:
+            l["country"] = g["country"] or ""
+            l["city"] = g["city"] or ""
+    return {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "total": len(listeners), "mounts": mounts, "listeners": listeners,
+            "auth_error": auth_error}
 
 
 # ---------------------------------------------------------------------------

@@ -289,7 +289,8 @@ def handle_api(handler, path, qs):
                         merged[login]["role"] = u["role"]
             s["users"] = merged
         for k in ("collect_interval_min", "retention_days", "include_monitors", "geo_provider", "geo_batch_url",
-                  "listen_host", "listen_port", "proxy_ip", "mounts"):
+                  "listen_host", "listen_port", "proxy_ip", "mounts", "live_url",
+                  "icecast_admin_user", "icecast_admin_password"):
             if k in data:
                 s[k] = data[k]
         for k in ("icecast", "nginx_proxy"):
@@ -309,6 +310,21 @@ def handle_api(handler, path, qs):
     con = stats.db_connect()
     stats.init_db(con)
     filters = _filters_from_qs(qs)
+
+    if path == "now":
+        try:
+            data = stats.fetch_live_listeners(settings, con)
+            con.close()
+            payload = {"ok": True}
+            payload.update(data)
+            json_resp(handler, payload)
+        except Exception as e:
+            try:
+                con.close()
+            except Exception:
+                pass
+            json_resp(handler, {"ok": False, "error": "Нет связи с Icecast: " + str(e)}, 502)
+        return
 
     if path == "totals":
         t = stats.query_totals(con, filters, settings)
