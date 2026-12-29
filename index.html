@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DiscoveryFM · IceCastLogger</title>
+<style>
+:root{
+  --font-body:"Manrope Variable","Manrope","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --font-display:"Unbounded Variable","Unbounded","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  --bg:#080c15;--bg2:#0a0f1b;--panel:#101726;--panel2:#0c1322;--line:rgba(171,190,255,.13);--line2:rgba(171,190,255,.10);
+  --text:#e6ecf9;--dim:#8f9dbc;--accent:#c8f560;--accent2:#a8e03f;--green:#7ee787;--amber:#f0b45a;--red:#ff8c94;
+  --radius:16px;--shadow:0 14px 40px rgba(0,0,0,.35);--zebra1:#101726;--zebra2:#0c1322;--hover:rgba(200,245,96,.06);
+  --input-bg:rgba(9,13,24,.55);--tab-active-bg:rgba(200,245,96,.10);--tab-active-border:rgba(200,245,96,.22);--tab-active-text:#eafabf;
+  --panel-grad:linear-gradient(180deg,rgba(22,29,48,.72),rgba(13,18,31,.78));
+}
+body.light{
+  --bg:#f3f6fa;--bg2:#e9eef5;--panel:#ffffff;--panel2:#eef2f8;--line:#d9e0ea;--line2:#c8d2df;
+  --text:#16202c;--dim:#5c6c7e;--accent:#3f7f00;--accent2:#336800;--green:#1c9b54;--amber:#b8770a;--red:#cf3f36;
+  --shadow:0 10px 30px rgba(30,50,80,.10);--zebra1:#ffffff;--zebra2:#f6f9fc;--hover:#eaf2fd;
+  --input-bg:#ffffff;--tab-active-bg:rgba(164,214,60,.18);--tab-active-border:rgba(120,170,30,.35);--tab-active-text:#2c4d00;
+  --panel-grad:linear-gradient(180deg,#ffffff,#fbfdff);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:var(--font-body);background:
+  radial-gradient(900px 520px at 3% -5%, rgba(114,232,149,.065), transparent 64%),
+  radial-gradient(900px 600px at 100% 105%, rgba(164,116,255,.08), transparent 64%), var(--bg);
+  background-attachment:fixed;color:var(--text);font-size:14px;line-height:1.5;transition:background .2s,color .2s;-webkit-font-smoothing:antialiased}
+body.light{background:
+  radial-gradient(900px 520px at 3% -5%, rgba(114,232,149,.08), transparent 64%),
+  radial-gradient(900px 600px at 100% 105%, rgba(164,116,255,.07), transparent 64%), var(--bg)}
+.app{max-width:1600px;margin:0 auto;padding:0 22px 60px}
+header.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 0 12px;margin-bottom:6px;background:linear-gradient(180deg,var(--bg) 80%,transparent);border-bottom:1px solid var(--line)}
+/* logo kept as is (not part of restyle) */
+.logo{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:700;letter-spacing:.2px}
+.logo .mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--accent),#8e6bff);display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff;box-shadow:0 4px 14px rgba(77,163,255,.35)}
+.logo small{display:block;font-size:11px;color:var(--dim);font-weight:400;letter-spacing:.2px}
+.spacer{flex:1}
+.theme-btn{background:rgba(255,255,255,.035);border:1px solid var(--line);color:var(--text);border-radius:11px;padding:7px 12px;font:700 11px var(--font-body);transition:.15s}
+.theme-btn:hover{border-color:var(--tab-active-border);color:var(--accent)}
+.user{color:var(--dim);font-size:12px;white-space:nowrap}
+.user b{color:var(--text)}
+.chip{display:inline-block;padding:2px 9px;border-radius:20px;background:var(--panel2);border:1px solid var(--line);font-size:11px;color:var(--dim)}
+.tabs{display:flex;gap:3px;flex-wrap:wrap;margin:16px 0 16px;padding:2px;width:fit-content;max-width:100%}
+.tabs button{border:1px solid transparent;background:transparent;color:var(--dim);padding:8px 12px;border-radius:10px;cursor:pointer;font:700 11.5px var(--font-body);white-space:nowrap;transition:.15s}
+.tabs button:hover{color:var(--text);background:rgba(255,255,255,.05)}
+.tabs button.active{color:var(--tab-active-text);background:var(--tab-active-bg);border-color:var(--tab-active-border)}
+button{cursor:pointer}
+.filters{background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 14px;margin-bottom:16px;box-shadow:var(--shadow)}
+.filters label{display:block;font-size:10.5px;color:var(--dim);margin-bottom:6px;letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+.filters input[type=date],.filters input[type=text],.filters input[type=number],.filters select{width:100%;background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font:650 12px var(--font-body);outline:none;transition:border-color .15s,box-shadow .15s}
+.filters input:focus,.filters select:focus{border-color:var(--tab-active-border);box-shadow:0 0 0 3px rgba(200,245,96,.12)}
+.filters .row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);margin-top:8px}
+.filters .row input{accent-color:var(--accent)}
+.filters .quick{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.filters .actions{display:flex;gap:8px;align-items:end;grid-column:1/-1}
+.btn{border:1px solid var(--line);background:rgba(255,255,255,.035);color:var(--text);padding:8px 15px;border-radius:10px;font:700 11.5px var(--font-body);transition:.15s}
+.btn:hover{border-color:var(--tab-active-border);color:var(--accent)}
+.btn.primary{background:linear-gradient(180deg,#d7fd79,#c2ee52);color:#111a06;border-color:transparent;font-weight:800;box-shadow:0 5px 18px rgba(188,236,77,.2)}
+.btn.primary:hover{filter:brightness(1.05);color:#111a06}
+body.light .btn.primary{background:linear-gradient(180deg,#b6e85a,#97d23e);color:#14210a}
+.btn.sm{padding:5px 10px;font-size:10.5px;border-radius:9px}
+.btn.ghost{background:transparent}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:18px}
+.card{background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(180deg,var(--accent),#a474ff)}
+.card .label{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.card .big{font-family:var(--font-display);font-size:23px;font-weight:560;letter-spacing:-.02em;margin:7px 0 3px;font-variant-numeric:tabular-nums}
+.card .sub{font-size:11.5px;color:var(--dim)}
+.muted{color:var(--dim)}
+.panel{background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.panel-pad{padding:14px 16px}
+table{width:100%;border-collapse:separate;border-spacing:0;background:transparent}
+th,td{padding:10px 13px;text-align:left;border-bottom:1px solid var(--line2);font-size:12.5px;vertical-align:top}
+thead th{background:var(--panel2);color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;font-weight:800;position:sticky;top:0;z-index:2}
+tbody tr:nth-child(odd) td{background:var(--zebra1)}
+tbody tr:nth-child(even) td{background:var(--zebra2)}
+tbody tr:hover td{background:var(--hover)}
+tbody tr:last-child td{border-bottom:0}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--accent)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mono{font-family:"Cascadia Code",Consolas,monospace;font-size:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;background:var(--panel2);color:var(--dim)}
+.section-title{font-family:var(--font-display);font-size:15px;font-weight:560;letter-spacing:-.02em;margin:22px 0 6px;display:flex;align-items:center;gap:9px}
+.section-title::before{content:"";width:4px;height:15px;border-radius:2px;background:linear-gradient(180deg,var(--accent),#a474ff);display:inline-block}
+.hint{font-size:11.5px;color:var(--dim);margin:4px 0 10px}
+.login{max-width:420px;margin:110px auto;background:var(--panel-grad);border:1px solid var(--line);border-radius:22px;padding:32px 30px 28px;box-shadow:0 30px 90px rgba(0,0,0,.45)}
+.login h1{font-family:var(--font-display);font-size:22px;font-weight:560;letter-spacing:-.03em;margin:0 0 6px}
+.login .desc{color:var(--dim);margin-bottom:20px;font-size:12px}
+.login input{width:100%;background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:11px;padding:11px 12px;font:650 13px var(--font-body);margin-bottom:10px;outline:none}
+.login input:focus{border-color:var(--tab-active-border);box-shadow:0 0 0 3px rgba(200,245,96,.12)}
+.login .err{color:var(--red);font-size:12px;min-height:16px;margin-bottom:6px}
+.login .btn{width:100%;height:40px}
+.footer{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);font-size:11px;color:var(--dim);text-align:center;line-height:1.8}
+.footer a{color:var(--accent);text-decoration:none;font-weight:700}
+.footer a:hover{text-decoration:underline}
+.hidden{display:none!important}
+.note{margin:8px 0;font-size:12px;color:var(--amber)}
+.table-scroll{overflow-x:auto}
+tr.day-row{cursor:pointer}
+tr.day-row td:first-child{font-weight:700}
+tr.day-row .chev{display:inline-block;width:16px;color:var(--accent);transition:transform .15s;transform-origin:center}
+tr.day-row.open .chev{transform:rotate(90deg)}
+tr.detail-row td{background:var(--panel2)!important;padding:0}
+.detail-box{padding:14px 16px 16px;border-left:3px solid var(--accent)}
+.detail-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.6fr);gap:14px}
+@media(max-width:900px){.detail-grid{grid-template-columns:1fr}}
+.detail-box h4{margin:0 0 8px;font-size:10.5px;color:var(--dim);font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+.detail-sum{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 6px;font-size:12px;color:var(--dim)}
+.detail-sum b{color:var(--text);font-size:13.5px}
+tr.colfilter-row td{background:var(--panel2)!important;padding:6px 7px;border-bottom:1px solid var(--line)}
+tr.colfilter-row input{width:100%;min-width:78px;background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 7px;font:650 11.5px var(--font-body);outline:none}
+tr.colfilter-row input:focus{border-color:var(--tab-active-border)}
+tr.colfilter-row .two{display:flex;gap:4px}
+tr.colfilter-row .two input{min-width:0}
+.colfilter-actions{display:flex;gap:8px;align-items:center;padding:9px 12px}
+.users-table input,.users-table select{background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:7px 9px;font:650 12px var(--font-body);width:100%}
+.users-table td{vertical-align:middle;padding:7px 8px}
+.users-table th{padding:7px 8px}
+.sc-actions .nu{background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:8px 10px;font:650 12px var(--font-body)}
+.settings-grid{display:grid;grid-template-columns:1fr;gap:0}
+.settings-card{background:var(--panel-grad);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden}
+.settings-card .sc-head{padding:14px 18px;border-bottom:1px solid var(--line);background:rgba(9,13,24,.35);font-family:var(--font-display);font-weight:560;font-size:13px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+body.light .settings-card .sc-head{background:var(--panel2)}
+.settings-card .sc-head .hint{margin:0;font-weight:400;font-family:var(--font-body);font-size:11px;text-transform:none;letter-spacing:0}
+.srow{display:grid;grid-template-columns:minmax(200px,320px) minmax(0,520px);gap:14px 18px;align-items:center;padding:9px 18px;border-bottom:1px solid var(--line2)}
+.srow:last-child{border-bottom:0}
+.srow .slabel{font-size:12.5px;font-weight:700}
+.srow .slabel small{display:block;font-size:10.5px;color:var(--dim);font-weight:500;margin-top:2px}
+.srow input[type=text],.srow input[type=number],.srow input[type=password],.srow select{width:100%;background:var(--input-bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 10px;font:650 12px var(--font-body);outline:none}
+.srow input:focus,.srow select:focus{border-color:var(--tab-active-border);box-shadow:0 0 0 3px rgba(200,245,96,.12)}
+.srow .sfield{display:flex;align-items:center;gap:8px}
+.srow .sfield input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+@media(max-width:760px){.srow{grid-template-columns:1fr;gap:4px}}
+.sc-body{padding:14px 18px}
+.sc-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line)}
+.logbox{max-height:240px;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-family:"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dim);white-space:pre-wrap;line-height:1.6}
+</style>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.2.8/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/unbounded@5.2.8/index.css">
+</head>
+<body>
+<div class="app">
+
+<header class="appbar">
+  <div class="logo"><div class="mark">◉</div><div>DiscoveryFM <span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></div>
+  <div class="spacer"></div>
+  <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀ Светлая</button>
+  <div id="userBlock" class="user hidden"><span class="chip" id="userRole">—</span> <b id="userName"></b> <button class="btn sm ghost" onclick="logout()">Выйти</button></div>
+</header>
+
+<div id="loginView" class="login hidden">
+  <h1>Вход</h1>
+  <div class="desc">IceCastLogger — статистика потоков DiscoveryFM</div>
+  <input id="l_user" placeholder="Логин" autocomplete="username">
+  <input id="l_pass" type="password" placeholder="Пароль" autocomplete="current-password">
+  <div class="err" id="l_err"></div>
+  <button class="btn primary" onclick="login()">Войти</button>
+</div>
+
+<div id="appView" class="hidden">
+  <div class="tabs" id="tabs"></div>
+
+  <div class="filters">
+    <div><label>С даты</label><input type="date" id="f_date_from"></div>
+    <div><label>По дату</label><input type="date" id="f_date_to"></div>
+    <div><label>Поток (пусто = все; можно несколько — Ctrl+клик)</label><select id="f_mount" multiple style="height:88px"></select>
+      <div class="quick">
+        <button class="btn sm" onclick="quickMount('')">Все потоки</button>
+        <button class="btn sm" onclick="quickMount('/discovery256.mp3')">256 mp3</button>
+        <button class="btn sm" onclick="quickMount('/discovery128.mp3')">128 mp3</button>
+        <button class="btn sm" onclick="quickMount('/discovery')">discovery</button>
+      </div>
+    </div>
+    <div><label>IP / часть IP</label><input type="text" id="f_ip" placeholder="91.219.150 или 192.168"></div>
+    <div><label>Страна</label><input type="text" id="f_country" placeholder="Russia"></div>
+    <div><label>Город</label><input type="text" id="f_city" placeholder="Oryol"></div>
+    <div><label>User-Agent / часть</label><input type="text" id="f_ua" placeholder="FMRadio"></div>
+    <div class="row"><label style="margin-top:2px"><input type="checkbox" id="f_monitors"> включать мониторы/боты</label></div>
+    <div class="row"><label style="margin-top:2px"><input type="checkbox" id="f_hide_proxy" checked> скрывать IP прокси</label></div>
+    <div class="actions">
+      <button class="btn primary" onclick="applyFilters()">Применить</button>
+      <button class="btn" onclick="resetFilters()">Сбросить</button>
+      <button class="btn" onclick="exportXlsx()">Экспорт XLS</button>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="label">Сессий (заходов слушателей)</div><div class="big" id="c_sessions">—</div><div class="sub" id="c_sessions_sub">за выбранный период</div></div>
+    <div class="card"><div class="label">Уникальных IP</div><div class="big" id="c_ips">—</div></div>
+    <div class="card"><div class="label">Суммарное время прослушивания</div><div class="big" id="c_time">—</div></div>
+    <div class="card"><div class="label">Трафик</div><div class="big" id="c_bytes">—</div></div>
+  </div>
+
+  <div id="tab_day" class="tab-pane">
+    <div class="section-title">По дням</div>
+    <div class="hint">Строка дня кликабельна — нажмите, чтобы открыть статистику прослушивания за этот день (по IP и по потокам).</div>
+    <div id="day_table" class="panel"><div class="panel-pad muted">Задайте период и нажмите «Применить».</div></div>
+  </div>
+
+  <div id="tab_month" class="tab-pane hidden">
+    <div class="section-title">По месяцам</div>
+    <div id="month_table" class="panel"></div>
+  </div>
+
+  <div id="tab_year" class="tab-pane hidden">
+    <div class="section-title">По годам</div>
+    <div id="year_table" class="panel"></div>
+  </div>
+
+  <div id="tab_hour" class="tab-pane hidden">
+    <div class="section-title">Произвольно: по часам выбранного периода</div>
+    <div class="hint">Выберите диапазон дат (или оставьте пустым = все данные) — почасовая разбивка.</div>
+    <div id="hour_table" class="panel"></div>
+  </div>
+
+  <div id="tab_ip" class="tab-pane hidden">
+    <div class="section-title">По IP (все данные суммируются по IP)</div>
+    <div class="hint">Фильтры по каждому столбцу — в строке под заголовками. Клик по заголовку сортирует таблицу.</div>
+    <div id="ip_table" class="panel"></div>
+  </div>
+
+  <div id="tab_ipday" class="tab-pane hidden">
+    <div class="section-title">IP × дни</div>
+    <div class="hint">Те же данные, что и «По IP», но с разбивкой по дням: где какой IP слушал и сколько.</div>
+    <div id="ipday_table" class="panel"></div>
+  </div>
+
+  <div id="tab_mount" class="tab-pane hidden">
+    <div class="section-title">По потокам</div>
+    <div id="mount_table" class="panel"></div>
+  </div>
+
+  <div id="tab_geo" class="tab-pane hidden">
+    <div class="section-title">Гео-принадлежность (страна/город)</div>
+    <div id="geo_table" class="panel"></div>
+  </div>
+
+  <div id="tab_events" class="tab-pane hidden">
+    <div class="section-title">События (детально, до 2000 строк)</div>
+    <div id="events_table" class="panel"></div>
+  </div>
+
+  <div id="tab_settings" class="tab-pane hidden">
+    <div class="section-title">Настройки</div>
+    <div class="hint" id="settingsHint"></div>
+    <div id="settings_body"></div>
+  </div>
+</div>
+
+<div class="footer">© 2026 DiscoveryFM · IceCastLogger v1.0.0b · Разработка: <a href="https://focuslens.dev/" target="_blank" rel="noopener">focuslens.dev</a></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const VERSION = '1.0.0b';
+const fmtSec = s => { s=Math.round(s||0); const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sec=s%60; return h?`${h} ч ${m} мин`:m?`${m} мин ${sec} c`:`${sec} c`; };
+const fmtNum = n => (n||0).toLocaleString('ru-RU');
+const fmtBytes = b => { if(!b) return '0'; const u=['Б','КБ','МБ','ГБ']; let i=0,v=b; while(v>=1024 && i<u.length-1){v/=1024;i++;} return v.toFixed(i?1:0)+' '+u[i]; };
+const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+const TABS = [
+  {id:'day', label:'По дням'},
+  {id:'month', label:'По месяцам'},
+  {id:'year', label:'По годам'},
+  {id:'hour', label:'Произвольно (часы)'},
+  {id:'ip', label:'По IP'},
+  {id:'ipday', label:'IP × дни'},
+  {id:'mount', label:'По потокам'},
+  {id:'geo', label:'Гео'},
+  {id:'events', label:'События'},
+];
+
+let THEME = localStorage.getItem('icecast_stats_theme') || 'dark';
+function applyTheme(){
+  document.body.classList.toggle('light', THEME === 'light');
+  const b = $('themeBtn');
+  if(b) b.textContent = THEME === 'light' ? '☾ Тёмная' : '☀ Светлая';
+  localStorage.setItem('icecast_stats_theme', THEME);
+}
+function toggleTheme(){ THEME = THEME === 'light' ? 'dark' : 'light'; applyTheme(); }
+
+function buildTabs(){
+  const box = $('tabs'); box.innerHTML = '';
+  TABS.forEach(t=>{
+    const b=document.createElement('button'); b.textContent=t.label; b.dataset.tab=t.id;
+    b.onclick=()=>selectTab(t.id); box.appendChild(b);
+  });
+  if(window.__role==='admin'){
+    const b=document.createElement('button'); b.textContent='⚙ Настройки'; b.dataset.tab='settings';
+    b.onclick=()=>selectTab('settings'); box.appendChild(b);
+  }
+}
+function selectTab(id){
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.add('hidden'));
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===id));
+  $('tab_'+id)?.classList.remove('hidden');
+  const hideGlobal = (id === 'settings');
+  const gf = document.querySelector('.filters'); if(gf) gf.classList.toggle('hidden', hideGlobal);
+  const gc = document.querySelector('.cards'); if(gc) gc.classList.toggle('hidden', hideGlobal);
+  if(id==='settings' && window.__role==='admin') renderSettings();
+  if(['day','month','year','hour','ip','ipday','mount','geo','events'].includes(id)) refreshTab(id);
+}
+
+function baseQs(opt){
+  opt = opt || {};
+  const mounts = opt.mounts!==undefined ? opt.mounts : [...$('f_mount').selectedOptions].map(o=>o.value).filter(Boolean);
+  const pick = (id,ov)=> (ov!==undefined? ov : ($(id)?$(id).value:''));
+  const p = (k,v)=> v!==undefined && v!=='' && v!==null ? `&${k}=${encodeURIComponent(v)}` : '';
+  return 'mount='+mounts.map(encodeURIComponent).join('&mount=')
+    + p('date_from', pick('f_date_from', opt.date_from))
+    + p('date_to', pick('f_date_to', opt.date_to))
+    + p('ip', pick('f_ip', opt.ip))
+    + p('country', pick('f_country', opt.country))
+    + p('city', pick('f_city', opt.city))
+    + p('ua', pick('f_ua', opt.ua))
+    + p('sessions_min', opt.sessions_min)
+    + '&include_monitors='+(opt.include_monitors!==undefined?opt.include_monitors:$('f_monitors').checked)
+    + '&hide_proxy_ips='+(opt.hide_proxy_ips!==undefined?opt.hide_proxy_ips:$('f_hide_proxy').checked);
+}
+function ipColQs(){
+  const v = id => ($(id)?$(id).value.trim():'');
+  const p = (k,val)=> val!=='' && val!==undefined ? `&${k}=${encodeURIComponent(val)}` : '';
+  return p('ip',v('fi_ip')) + p('country',v('fi_country')) + p('city',v('fi_city'))
+    + p('sessions_min',v('fi_smin')) + p('sessions_max',v('fi_smax'))
+    + p('listen_min',v('fi_lmin')) + p('listen_max',v('fi_lmax'))
+    + p('first_from',v('fi_first_from')) + p('first_to',v('fi_first_to'))
+    + p('last_from',v('fi_last_from')) + p('last_to',v('fi_last_to'));
+}
+
+async function api(path, opts={}){
+  const r = await fetch('/api/'+path, opts);
+  if(r.status===401){ showLogin(); throw new Error('auth'); }
+  if(r.status===403){ alert('Нет доступа (только администратор)'); throw new Error('forbidden'); }
+  const j = await r.json().catch(()=>({}));
+  if(!j.ok){ alert(j.error||'ошибка'); throw new Error(j.error); }
+  return j;
+}
+async function applyFilters(){ await Promise.all([refreshCards(), refreshTab(currentTab())]); }
+function resetFilters(){
+  ['f_date_from','f_date_to','f_ip','f_country','f_city','f_ua'].forEach(id=>$(id).value='');
+  $('f_mount').selectedIndex=-1; $('f_monitors').checked=false; $('f_hide_proxy').checked=true;
+  try{ IP_FILTERS = {ip:'',country:'',city:'',smin:'',smax:'',lmin:'',lmax:'',ff:'',ft:'',lf:'',lt:''}; }catch(e){}
+  applyFilters();
+}
+function quickMount(v){
+  if(!v){ $('f_mount').selectedIndex=-1; applyFilters(); return; }
+  const t=[...$('f_mount').options].find(o=>o.value===v);
+  if(!t){ const o=document.createElement('option'); o.value=v; o.textContent=v; $('f_mount').add(o); o.selected=true; }
+  else if(!t.selected) t.selected=true;
+  applyFilters();
+}
+function currentTab(){ const a=[...document.querySelectorAll('.tabs button.active')]; return (a[0]&&a[0].dataset.tab)||'day'; }
+
+async function refreshCards(){
+  try{
+    const j = await api('totals?'+baseQs());
+    const j2 = await api('by_ip?'+baseQs()).catch(()=>({rows:[]}));
+    $('c_sessions').textContent = fmtNum(j.data.sessions);
+    $('c_ips').textContent = fmtNum(j2.rows.length);
+    $('c_time').textContent = fmtSec(j.data.listen_seconds);
+    $('c_bytes').textContent = fmtBytes(j.data.bytes);
+  }catch(e){}
+}
+async function loadSelects(){
+  try{
+    const j = await api('mounts');
+    const sel=$('f_mount'); sel.innerHTML='';
+    const ph=document.createElement('option'); ph.value=''; ph.textContent='— все потоки (пусто) —'; ph.disabled=true; ph.selected=true;
+    sel.appendChild(ph);
+    j.mounts.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
+  }catch(e){}
+}
+
+function tableHTML(headers, rows, opts={}){
+  opts = opts || {};
+  const ths = headers.map(h=>`<th>${h}</th>`).join('');
+  const trs = rows.map(r=>`<tr>${r.map(c=>`<td>${c===undefined||c===null?'—':c}</td>`).join('')}</tr>`).join('');
+  return `<div class="table-scroll"><table><thead><tr>${ths}</tr></thead><tbody>${trs||'<tr><td colspan="'+headers.length+'" class="muted">Нет данных</td></tr>'}</tbody></table></div>`;
+}
+function wrapPanel(inner){ return '<div class="panel">'+inner+'</div>'; }
+
+// ---------- По дням (кликабельные строки, зебра, сортировка) ----------
+let DAY_SORT = {key_:'key', dir:-1};
+function sortDays(key){
+  if(DAY_SORT.key_ === key) DAY_SORT.dir *= -1; else { DAY_SORT.key_ = key; DAY_SORT.dir = 1; }
+  renderDays(window._dayRows || []);
+}
+function renderDays(rows){
+  window._dayRows = rows;
+  const s = DAY_SORT;
+  const sorted = rows.slice().sort((a,b)=>{ let va=a[s.key_], vb=b[s.key_]; if(va<vb) return -1*s.dir; if(va>vb) return 1*s.dir; return 0; });
+  const th = (key,label,cls)=>`<th class="${cls||''} sortable" onclick="sortDays('${key}')">${label}${s.key_===key?(s.dir>0?' ▲':' ▼'):''}</th>`;
+  let html = `<div class="table-scroll"><table><thead><tr>${th('key','День')}${th('sessions','Сессий','num')}${th('listen_seconds','Время прослушивания','num')}${th('bytes','Трафик','num')}</tr></thead><tbody>`;
+  if(!sorted.length) html += '<tr><td colspan="4" class="muted" style="padding:16px">Нет данных за период</td></tr>';
+  sorted.forEach(r=>{
+    html += `<tr class="day-row" data-day="${esc(r.key)}" onclick="toggleDay(this,'${esc(r.key)}')">`+
+      `<td><span class="chev">▸</span>${esc(r.key)}</td>`+
+      `<td class="num">${fmtNum(r.sessions)}</td>`+
+      `<td class="num">${fmtSec(r.listen_seconds)}</td>`+
+      `<td class="num">${fmtBytes(r.bytes)}</td></tr>`;
+  });
+  html += '</tbody></table></div>';
+  $('day_table').innerHTML = html;
+  $('day_table').className = 'panel';
+}
+async function toggleDay(tr, day){
+  const next = tr.nextElementSibling;
+  if(tr.classList.contains('open')){ tr.classList.remove('open'); if(next&&next.classList.contains('detail-row')) next.remove(); return; }
+  tr.classList.add('open');
+  const det = document.createElement('tr'); det.className='detail-row';
+  det.innerHTML = `<td colspan="4"><div class="detail-box"><div class="muted">Загрузка статистики за ${esc(day)}…</div></div></td>`;
+  tr.after(det);
+  try{
+    const opt = {date_from: day, date_to: day};
+    const [tot, ips, mounts] = await Promise.all([
+      api('totals?'+baseQs(opt)),
+      api('by_ip?'+baseQs(opt)),
+      api('by_mount?'+baseQs(opt)),
+    ]);
+    const box = det.querySelector('.detail-box');
+    let h = `<div class="detail-sum"><span>Сессий: <b>${fmtNum(tot.data.sessions)}</b></span><span>Уникальных IP: <b>${fmtNum(ips.rows.length)}</b></span><span>Время: <b>${fmtSec(tot.data.listen_seconds)}</b></span><span>Трафик: <b>${fmtBytes(tot.data.bytes)}</b></span></div>`;
+    h += '<div class="detail-grid">';
+    h += '<div><h4>По потокам</h4>'+tableHTML(['Поток','Сессий','Время'], mounts.rows.map(r=>[esc(r.mount), fmtNum(r.sessions), fmtSec(r.listen_seconds)]))+'</div>';
+    h += '<div><h4>По IP</h4>'+tableHTML(['IP','Страна','Город','Сессий','Время'], ips.rows.slice(0,60).map(r=>[`<span class="mono">${esc(r.ip)}</span>`, esc(r.country||'—'), esc(r.city||'—'), fmtNum(r.sessions), fmtSec(r.listen_seconds)]))+'</div>';
+    h += '</div>';
+    box.innerHTML = h;
+  }catch(e){ det.querySelector('.detail-box').innerHTML = '<div class="muted">Ошибка загрузки: '+esc(e.message||e)+'</div>'; }
+}
+
+// ---------- По IP: фильтры по столбцам + сортировка (по умолчанию — по дате последнего захода) ----------
+let IP_SORT = {key_:'last_seen', dir:-1};
+let IP_FILTERS = {ip:'',country:'',city:'',smin:'',smax:'',lmin:'',lmax:'',ff:'',ft:'',lf:'',lt:''};
+function ipCellValue(r, key){
+  switch(key){
+    case 'ip': return r.ip||''; case 'country': return (r.country||'').toLowerCase();
+    case 'city': return (r.city||'').toLowerCase(); case 'sessions': return r.sessions||0;
+    case 'listen_seconds': return r.listen_seconds||0; case 'first_seen': return r.first_seen||'';
+    case 'last_seen': return r.last_seen||'';
+  }
+  return '';
+}
+function applyIpSort(){
+  const rows = (window._ipRows || []).slice();
+  const key = IP_SORT.key_, dir = IP_SORT.dir;
+  rows.sort((a,b)=>{ const va=ipCellValue(a,key), vb=ipCellValue(b,key); if(va<vb) return -1*dir; if(va>vb) return 1*dir; return 0; });
+  window._ipRows = rows; renderIpTable(rows);
+}
+function sortIpRows(key){
+  if(IP_SORT.key_ === key) IP_SORT.dir *= -1; else { IP_SORT.key_ = key; IP_SORT.dir = 1; }
+  applyIpSort();
+}
+function onIpFilter(key, val){ IP_FILTERS[key]=val; debounceIpFilter(); }
+function renderIpTable(rows){
+  window._ipRows = rows;
+  const th = (key,label)=>`<th class="sortable" onclick="sortIpRows('${key}')">${label}${IP_SORT.key_===key?(IP_SORT.dir>0?' ▲':' ▼'):''}</th>`;
+  const f = IP_FILTERS;
+  let h = '<div class="table-scroll"><table><thead><tr>'+
+    th('ip','IP')+th('country','Страна')+th('city','Город')+th('sessions','Сессий')+th('listen_seconds','Время прослушивания')+th('first_seen','Первый заход')+th('last_seen','Последний заход')+
+    '</tr><tr class="colfilter-row">'+
+    `<td><input value="${esc(f.ip)}" placeholder="IP…" oninput="onIpFilter('ip',this.value)"></td>`+
+    `<td><input value="${esc(f.country)}" placeholder="страна…" oninput="onIpFilter('country',this.value)"></td>`+
+    `<td><input value="${esc(f.city)}" placeholder="город…" oninput="onIpFilter('city',this.value)"></td>`+
+    `<td><div class="two"><input value="${esc(f.smin)}" type="number" min="0" placeholder="от" oninput="onIpFilter('smin',this.value)"><input value="${esc(f.smax)}" type="number" min="0" placeholder="до" oninput="onIpFilter('smax',this.value)"></div></td>`+
+    `<td><div class="two"><input value="${esc(f.lmin)}" type="number" min="0" placeholder="мин от" oninput="onIpFilter('lmin',this.value)"><input value="${esc(f.lmax)}" type="number" min="0" placeholder="мин до" oninput="onIpFilter('lmax',this.value)"></div></td>`+
+    `<td><div class="two"><input value="${esc(f.ff)}" type="date" title="первый заход с" onchange="onIpFilter('ff',this.value)"><input value="${esc(f.ft)}" type="date" title="первый заход по" onchange="onIpFilter('ft',this.value)"></div></td>`+
+    `<td><div class="two"><input value="${esc(f.lf)}" type="date" title="последний заход с" onchange="onIpFilter('lf',this.value)"><input value="${esc(f.lt)}" type="date" title="последний заход по" onchange="onIpFilter('lt',this.value)"></div></td>`+
+    '</tr></thead><tbody>';
+  if(!rows.length) h += '<tr><td colspan="7" class="muted" style="padding:16px">Нет данных</td></tr>';
+  rows.forEach(r=>{
+    h += `<tr><td><span class="mono">${esc(r.ip)}</span></td><td>${esc(r.country||'—')}</td><td>${esc(r.city||'—')}</td>`+
+      `<td class="num">${fmtNum(r.sessions)}</td><td class="num">${fmtSec(r.listen_seconds)}</td>`+
+      `<td>${esc(r.first_seen||'—')}</td><td>${esc(r.last_seen||'—')}</td></tr>`;
+  });
+  h += '</tbody></table></div><div class="colfilter-actions"><button class="btn primary sm" onclick="applyFilters()">Применить фильтры столбцов</button><button class="btn sm" onclick="resetIpColumnFilters()">Сбросить фильтры столбцов</button><span class="hint" style="margin:0">Строк: '+fmtNum(rows.length)+'</span></div>';
+  $('ip_table').innerHTML = h;
+}
+let _ipTimer = null;
+function debounceIpFilter(){ clearTimeout(_ipTimer); _ipTimer = setTimeout(()=>{ if(currentTab()==='ip') loadIpTable(); }, 450); }
+function resetIpColumnFilters(){ IP_FILTERS = {ip:'',country:'',city:'',smin:'',smax:'',lmin:'',lmax:'',ff:'',ft:'',lf:'',lt:''}; loadIpTable(); }
+async function loadIpTable(){
+  const f = IP_FILTERS;
+  const j = await api('by_ip?'+baseQs({ip: f.ip, country: f.country, city: f.city})
+    + (f.smin?`&sessions_min=${encodeURIComponent(f.smin)}`:'') + (f.smax?`&sessions_max=${encodeURIComponent(f.smax)}`:'')
+    + (f.lmin?`&listen_min=${encodeURIComponent(f.lmin)}`:'') + (f.lmax?`&listen_max=${encodeURIComponent(f.lmax)}`:'')
+    + (f.ff?`&first_from=${encodeURIComponent(f.ff)}`:'') + (f.ft?`&first_to=${encodeURIComponent(f.ft)}`:'')
+    + (f.lf?`&last_from=${encodeURIComponent(f.lf)}`:'') + (f.lt?`&last_to=${encodeURIComponent(f.lt)}`:''));
+  renderIpTable(j.rows);
+  applyIpSort();
+}
+
+// ---------- IP × дни: сортировка по столбцам (по умолчанию — по дню, новые сверху) ----------
+let IPD_SORT = {key_:'day', dir:-1};
+let IPD_ROWS = [];
+function ipdCellValue(r, key){ return key==='ip'?r.ip||'':key==='country'?(r.country||'').toLowerCase():key==='city'?(r.city||'').toLowerCase():key==='day'?r.day||'':key==='sessions'?r.sessions||0:key==='listen_seconds'?r.listen_seconds||0:r.bytes||0; }
+function applyIpdSort(){
+  IPD_ROWS = IPD_ROWS.slice().sort((a,b)=>{ const va=ipdCellValue(a,IPD_SORT.key_), vb=ipdCellValue(b,IPD_SORT.key_); if(va<vb) return -1*IPD_SORT.dir; if(va>vb) return 1*IPD_SORT.dir; return 0; });
+  renderIpdTable();
+}
+function sortIpd(key){ if(IPD_SORT.key_===key) IPD_SORT.dir*=-1; else { IPD_SORT.key_=key; IPD_SORT.dir=1; } applyIpdSort(); }
+function renderIpdTable(){
+  const s = IPD_SORT;
+  const th = (key,label,cls)=>`<th class="${cls||''} sortable" onclick="sortIpd('${key}')">${label}${s.key_===key?(s.dir>0?' ▲':' ▼'):''}</th>`;
+  let h = '<div class="table-scroll"><table><thead><tr>'+
+    th('ip','IP')+th('country','Страна')+th('city','Город')+th('day','День')+th('sessions','Сессий','num')+th('listen_seconds','Время прослушивания','num')+th('bytes','Трафик','num')+
+    '</tr></thead><tbody>';
+  if(!IPD_ROWS.length) h += '<tr><td colspan="7" class="muted" style="padding:16px">Нет данных</td></tr>';
+  IPD_ROWS.forEach(r=>{
+    h += `<tr><td><span class="mono">${esc(r.ip)}</span></td><td>${esc(r.country||'—')}</td><td>${esc(r.city||'—')}</td><td>${esc(r.day)}</td>`+
+      `<td class="num">${fmtNum(r.sessions)}</td><td class="num">${fmtSec(r.listen_seconds)}</td><td class="num">${fmtBytes(r.bytes)}</td></tr>`;
+  });
+  h += '</tbody></table></div><div class="colfilter-actions"><span class="hint" style="margin:0">Строк: '+fmtNum(IPD_ROWS.length)+' · сортировка — клик по заголовку</span></div>';
+  $('ipday_table').innerHTML = h;
+}
+
+async function refreshTab(id){
+  const q = baseQs();
+  if(id==='day'){ const j=await api('by_period?period=day&'+q); renderDays(j.rows); }
+  if(id==='month'){ const j=await api('by_period?period=month&'+q); $('month_table').innerHTML=tableHTML(['Месяц','Сессий','Время прослушивания','Трафик'], j.rows.map(r=>[esc(r.key),fmtNum(r.sessions),fmtSec(r.listen_seconds),fmtBytes(r.bytes)])); }
+  if(id==='year'){ const j=await api('by_period?period=year&'+q); $('year_table').innerHTML=tableHTML(['Год','Сессий','Время прослушивания','Трафик'], j.rows.map(r=>[esc(r.key),fmtNum(r.sessions),fmtSec(r.listen_seconds),fmtBytes(r.bytes)])); }
+  if(id==='hour'){ const j=await api('by_period?period=hour&'+q); $('hour_table').innerHTML=tableHTML(['Час','Сессий','Время прослушивания','Трафик'], j.rows.map(r=>[esc(r.key).replace('T',' '),fmtNum(r.sessions),fmtSec(r.listen_seconds),fmtBytes(r.bytes)])); }
+  if(id==='ip'){ await loadIpTable(); }
+  if(id==='ipday'){ const j=await api('by_ip_day?'+q); IPD_ROWS = j.rows || []; applyIpdSort(); }
+  if(id==='mount'){ const j=await api('by_mount?'+q); $('mount_table').innerHTML=tableHTML(['Поток','Сессий','Время прослушивания','Трафик'], j.rows.map(r=>[esc(r.mount),fmtNum(r.sessions),fmtSec(r.listen_seconds),fmtBytes(r.bytes)])); }
+  if(id==='geo'){ const j=await api('geo?'+q); $('geo_table').innerHTML=tableHTML(['Страна','Город','Сессий','Время прослушивания'], j.rows.map(r=>[esc(r.country||'—'), esc(r.city||'—'), fmtNum(r.sessions),fmtSec(r.listen_seconds)])); }
+  if(id==='events'){ const j=await api('events?'+q); $('events_table').innerHTML=tableHTML(['Время','IP','Реальный IP','Поток','Статус','Байты','Длит., с','Страна','Город','User-Agent'], j.rows.map(r=>[esc(r.ts),`<span class="mono">${esc(r.ip)}</span>`,`<span class="mono">${esc(r.real_ip)}</span>`,esc(r.mount),r.status,fmtBytes(r.bytes),r.dur_sec,esc(r.country||'—'),esc(r.city||'—'),esc((r.ua||'').slice(0,90))])); }
+}
+
+async function exportXlsx(){
+  try{ const r = await fetch('/api/export?'+baseQs()); if(r.status===401){showLogin();return;} const blob=await r.blob(); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='discoveryfm_stats.xlsx'; a.click(); URL.revokeObjectURL(a.href); }catch(e){ alert('Ошибка экспорта: '+(e&&e.message||e)); }
+}
+
+// ---- auth ----
+function showLogin(){ $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); $('userBlock').classList.add('hidden'); }
+function showApp(role,name){ $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userBlock').classList.remove('hidden'); $('userName').textContent=name||'—'; $('userRole').textContent=role==='admin'?'Администратор':'Пользователь'; window.__role=role; applyTheme(); buildTabs(); selectTab('day'); }
+async function login(){ $('l_err').textContent=''; const j = await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login:$('l_user').value.trim(),password:$('l_pass').value})}).then(r=>r.status===401?{ok:false}:r.json()).catch(()=>({ok:false})); if(j&&j.ok) showApp(j.user.role,j.user.name); else $('l_err').textContent='Неверный логин/пароль'; }
+function logout(){ fetch('/api/logout').then(()=>{ document.cookie='discovery_stats_token=; Max-Age=0; path=/'; showLogin(); }); }
+
+// ---- settings (admin) ----
+function srow(label, hint, control){
+  return `<div class="srow"><div class="slabel">${label}${hint?'<small>'+hint+'</small>':''}</div><div class="sfield">${control}</div></div>`;
+}
+function sinput(key, val, type){
+  return `<input type="${type||'text'}" value="${esc(val==null?'':val)}" data-k="${key}">`;
+}
+async function renderSettings(){
+  const j = await api('settings');
+  const s = j.settings;
+  const h = [];
+  h.push('<div class="settings-card"><div class="sc-head">Пользователи<span class="hint">пароль: введите новый, чтобы сменить; пусто — не менять</span></div><div class="sc-body">');
+  h.push('<table class="users-table"><thead><tr><th>Логин</th><th>Имя</th><th>Роль</th><th>Пароль</th><th>Действия</th></tr></thead><tbody>');
+  Object.keys(s.users||{}).forEach(login=>{
+    const u=s.users[login];
+    h.push(`<tr data-user="${esc(login)}"><td class="mono" style="vertical-align:middle">${esc(login)}</td><td><input class="u-name" value="${esc(u.name||login)}"></td><td><select class="u-role"><option value="admin"${u.role==='admin'?' selected':''}>admin</option><option value="user"${u.role==='user'?' selected':''}>user</option></select></td><td><input type="password" class="u-pass" placeholder="(не менять)"></td><td style="white-space:nowrap"><button class="btn sm primary" onclick="saveUserRow(this)">Сохранить</button> <button class="btn sm" onclick="deleteUser('${esc(login)}')">Удалить</button></td></tr>`);
+  });
+  h.push('</tbody></table><div class="sc-actions" style="border-top:1px solid var(--line);margin-top:12px;padding-left:0;padding-right:0"><input id="nu_login" class="nu" placeholder="логин" style="max-width:140px"><input id="nu_name" class="nu" placeholder="имя" style="max-width:180px"><select id="nu_role" class="nu"><option value="user">user</option><option value="admin">admin</option></select><input id="nu_pass" class="nu" type="password" placeholder="пароль" style="max-width:160px"><button class="btn primary" onclick="addUserForm()">+ Добавить пользователя</button></div></div></div>');
+
+  h.push('<div class="settings-card"><div class="sc-head">Источники данных статистики<span class="hint">откуда брать данные для сбора</span></div>');
+  h.push(srow('Icecast — хост', 'для .150 укажите <b>local</b> — чтение логов на месте', sinput('icecast.host', s.icecast.host)));
+  h.push(srow('Icecast — пользователь SSH', '', sinput('icecast.user', s.icecast.user)));
+  h.push(srow('Icecast — ключ SSH', 'путь к приватному ключу', sinput('icecast.key', s.icecast.key)));
+  h.push(srow('Icecast — каталог логов', '', sinput('icecast.logdir', s.icecast.logdir)));
+  h.push(srow('Icecast — файл access.log', '', sinput('icecast.access_log', s.icecast.access_log)));
+  h.push(srow('nginx-прокси — хост', '', sinput('nginx_proxy.host', s.nginx_proxy.host)));
+  h.push(srow('nginx-прокси — пользователь SSH', '', sinput('nginx_proxy.user', s.nginx_proxy.user)));
+  h.push(srow('nginx-прокси — ключ SSH', '', sinput('nginx_proxy.key', s.nginx_proxy.key)));
+  h.push(srow('nginx-прокси — каталог логов', '', sinput('nginx_proxy.logdir', s.nginx_proxy.logdir)));
+  h.push(srow('nginx — лог реальных IP (stats)', 'реальный IP + длительность', sinput('nginx_proxy.stats_log', s.nginx_proxy.stats_log)));
+  h.push(srow('nginx — лог истории (data)', 'исторический, реальный IP без длительности', sinput('nginx_proxy.data_log', s.nginx_proxy.data_log)));
+  h.push(srow('IP локального прокси', 'эти IP маскируются и скрываются', sinput('proxy_ip', s.proxy_ip)));
+  h.push(srow('Известные потоки', 'через запятую', sinput('mounts', (s.mounts||[]).join(', '))));
+  h.push(srow('Интервал сбора, мин', '', sinput('collect_interval_min', s.collect_interval_min, 'number')));
+  h.push(srow('Хранение данных, дней', '', sinput('retention_days', s.retention_days, 'number')));
+  h.push(srow('Гео — батч-URL ip-api', '', sinput('geo_batch_url', s.geo_batch_url)));
+  h.push(srow('Порт сервиса', 'нужен перезапуск сервиса', sinput('listen_port', s.listen_port, 'number')));
+  h.push(srow('Мониторы/боты', 'учитывать по умолчанию', `<input type="checkbox" id="s_monitors" data-k="include_monitors"${s.include_monitors?' checked':''}>`));
+  h.push('<div class="sc-actions"><button class="btn primary" onclick="saveSettings()">Сохранить настройки</button><button class="btn" onclick="collectNow()">Собрать данные сейчас</button></div></div>');
+
+  h.push('<div class="settings-card"><div class="sc-head">Журнал последнего сбора</div><div class="sc-body"><div class="logbox" id="settings_log">загрузка…</div></div></div>');
+  $('settings_body').innerHTML = h.join('');
+  loadCollectLog();
+}
+async function loadCollectLog(){ try{ const j=await api('collect_log'); $('settings_log').innerHTML = j.rows.map(r=>esc(r.ts)+' · '+esc(r.msg)).reverse().join('\n') || '—'; }catch(e){ $('settings_log').textContent='—'; } }
+function collectFormData(){
+  const out={};
+  document.querySelectorAll('[data-k]').forEach(el=>{
+    const keys=el.dataset.k.split('.');
+    let node=out;
+    for(let i=0;i<keys.length-1;i++){ node[keys[i]]=node[keys[i]]||{}; node=node[keys[i]]; }
+    node[keys[keys.length-1]] = (el.type==='checkbox')?el.checked:el.value;
+  });
+  if(out.mounts) out.mounts = String(out.mounts).split(',').map(x=>x.trim()).filter(Boolean);
+  return out;
+}
+async function saveSettings(){
+  const d = collectFormData();
+  await api('save_settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+  renderSettings();
+  $('settingsHint').textContent='Сохранено. Настройки источников применяются со следующего сбора (интервал задан в минутах).';
+}
+async function userAction(payload){
+  return api('user_action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+}
+async function saveUserRow(btn){
+  const tr = btn.closest('tr'); const login = tr.dataset.user;
+  const name = tr.querySelector('.u-name').value.trim();
+  const role = tr.querySelector('.u-role').value;
+  const pass = tr.querySelector('.u-pass').value;
+  const payload = {action:'update', login, name, role}; if(pass) payload.password = pass;
+  try{ const r = await userAction(payload); renderSettings(); $('settingsHint').textContent = r.msg || 'Сохранено'; }catch(e){}
+}
+async function deleteUser(login){
+  if(!confirm('Удалить пользователя "'+login+'"?')) return;
+  try{ const r = await userAction({action:'delete', login}); renderSettings(); $('settingsHint').textContent = r.msg || 'Удалён'; }catch(e){}
+}
+async function addUserForm(){
+  const login = $('nu_login').value.trim(), name = $('nu_name').value.trim(), role = $('nu_role').value, pass = $('nu_pass').value;
+  if(!login){ alert('Укажите логин'); return; }
+  if(!pass){ alert('Укажите пароль'); return; }
+  try{ const r = await userAction({action:'add', login, name, role, password: pass}); renderSettings(); $('settingsHint').textContent = r.msg || 'Добавлен'; }catch(e){}
+}
+async function collectNow(){ try{ await api('collect'); $('settingsHint').textContent='Сбор запущен в фоне — обновите журнал через минуту.'; setTimeout(loadCollectLog, 8000); }catch(e){} }
+
+// ---- init ----
+(async function init(){
+  try{
+    const st = await fetch('/api/status').then(r=>r.json()).catch(()=>null);
+    if(st && st.user){ showApp(st.user.role, st.user.name); }
+    else { showLogin(); return; }
+    await loadSelects();
+    await refreshCards();
+  }catch(e){ showLogin(); }
+})();
+</script>
+</body>
+</html>

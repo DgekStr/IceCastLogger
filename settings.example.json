@@ -1,0 +1,40 @@
+{
+  "listen_host": "0.0.0.0",
+  "listen_port": 8190,
+  "collect_interval_min": 5,
+  "retention_days": 730,
+  "geo_provider": "ip-api.com",
+  "geo_batch_url": "http://ip-api.com/batch",
+  "include_monitors": false,
+  "mounts": ["/discovery256.mp3", "/discovery128.mp3", "/discovery"],
+  "proxy_ip": "192.168.0.15",
+  "icecast": {
+    "host": "192.168.0.150",
+    "user": "discovery",
+    "key": "",
+    "logdir": "/var/log/icecast2",
+    "access_log": "access.log"
+  },
+  "nginx_proxy": {
+    "host": "192.168.0.15",
+    "user": "root",
+    "key": "/home/discovery/.ssh/id_ed25519_stats",
+    "logdir": "/var/log/nginx",
+    "stats_log": "stream.discoveryfm.ru-stats.log",
+    "data_log": "stream.discoveryfm.ru-data.log"
+  },
+  "users": {
+    "admin": {
+      "password": "",
+      "role": "admin",
+      "name": "Администратор",
+      "token": ""
+    },
+    "user": {
+      "password": "",
+      "role": "user",
+      "name": "Пользователь",
+      "token": ""
+    }
+  }
+}
