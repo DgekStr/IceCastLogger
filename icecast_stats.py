@@ -521,20 +521,34 @@ def resolve_geo_batch(con, ips, settings=None):
 
 
 def attach_geo(con):
-    rows = con.execute("SELECT id, real_ip FROM events WHERE country='' AND real_ip<>'' AND real_ip IS NOT NULL "
-                       "LIMIT 20000").fetchall()
-    if not rows:
-        return 0
-    ip_map = {r["ip"]: r for r in con.execute("SELECT ip,country,city,lat,lon FROM geo_cache").fetchall()}
+    """Bulk-fill events.country/city/lat/lon from geo_cache (JOIN by real_ip).
+    Safety: an event is updated only when its IP is already cached (country non-empty),
+    otherwise unresolved rows (private IPs, unknown) would stick at the head of a LIMIT
+    and block all later rows forever (old bug: only first 20000 empty rows were scanned)."""
+    try:
+        cur = con.execute(
+            "UPDATE events SET country=g.country, city=g.city, lat=g.lat, lon=g.lon "
+            "FROM geo_cache g WHERE events.real_ip=g.ip AND events.country='' AND g.country<>''")
+        con.commit()
+        return cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+    except Exception:
+        pass
+    # fallback for SQLite < 3.33 (no UPDATE ... FROM): batched JOIN
     updated = 0
-    for r in rows:
-        g = ip_map.get(r["real_ip"])
-        if not g:
-            continue
-        con.execute("UPDATE events SET country=?,city=?,lat=?,lon=? WHERE id=?",
-                    (g["country"] or "", g["city"] or "", g["lat"], g["lon"], r["id"]))
-        updated += 1
-    con.commit()
+    try:
+        while True:
+            rows = con.execute(
+                "SELECT e.id id, g.country country, g.city city, g.lat lat, g.lon lon "
+                "FROM events e JOIN geo_cache g ON g.ip=e.real_ip "
+                "WHERE e.country='' AND g.country<>'' LIMIT 20000").fetchall()
+            if not rows:
+                break
+            con.executemany("UPDATE events SET country=?,city=?,lat=?,lon=? WHERE id=?",
+                            [(r["country"] or "", r["city"] or "", r["lat"], r["lon"], r["id"]) for r in rows])
+            con.commit()
+            updated += len(rows)
+    except Exception:
+        pass
     return updated
 
 
