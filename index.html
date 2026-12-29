@@ -779,8 +779,20 @@ async function exportXlsx(){
 }
 
 // ---- auth ----
-function showLogin(){ $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); $('userBlock').classList.add('hidden'); setTimeout(()=>{ const el=$('l_user'); if(el && !el.value) el.focus(); }, 60); }
-function showApp(role,name){ $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userBlock').classList.remove('hidden'); $('userName').textContent=name||'—'; $('userRole').textContent=role==='admin'?'Администратор':'Пользователь'; window.__role=role; applyTheme(); buildTabs(); selectTab('day'); }
+function showLogin(){
+  $('loginView').classList.remove('hidden'); $('appView').classList.add('hidden'); $('userBlock').classList.add('hidden');
+  // без авторизации закреплённое меню скрыто и очищено (не светим разделы и названия)
+  const t=$('tabs'); if(t){ t.classList.add('hidden'); t.innerHTML=''; }
+  window.__role='';
+  setTimeout(()=>{ const el=$('l_user'); if(el && !el.value) el.focus(); }, 60);
+}
+function showApp(role,name){
+  $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userBlock').classList.remove('hidden');
+  $('userName').textContent=name||'—'; $('userRole').textContent=role==='admin'?'Администратор':'Пользователь';
+  window.__role=role; applyTheme(); buildTabs();
+  const t=$('tabs'); if(t) t.classList.remove('hidden');
+  selectTab('day');
+}
 let _loginBusy = false;
 async function login(){
   if(_loginBusy) return;
