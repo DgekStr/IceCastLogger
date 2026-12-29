@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="yandex" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
 <title>DiscoveryFM · IceCastLogger</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
@@ -103,7 +107,7 @@ th.sortable:hover{color:var(--accent)}
 .note{margin:8px 0;font-size:12px;color:var(--amber)}
 .table-scroll{overflow-x:auto}
 tr.day-row{cursor:pointer}
-tr.day-row td:first-child{font-weight:700}
+tr.day-row td:first-child{font-weight:700;white-space:nowrap}
 tr.day-row .chev{display:inline-block;width:16px;color:var(--accent);transition:transform .15s;transform-origin:center}
 tr.day-row.open .chev{transform:rotate(90deg)}
 tr.detail-row td{background:var(--panel2)!important;padding:0}
@@ -158,6 +162,72 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 .now-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:20px;border:1px solid var(--line);background:var(--input-bg);font:700 11.5px var(--font-body);color:var(--text)}
 .now-chip b{color:var(--accent);font-size:13px}
 .now-go{font:800 11px var(--font-body);color:var(--accent);white-space:nowrap}
+/* sticky top: header + tab menu fixed while scrolling */
+.sticky-top{position:sticky;top:0;z-index:40;background:linear-gradient(180deg,var(--bg) 86%,transparent);padding-bottom:2px;margin-bottom:4px;border-bottom:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.sticky-top header.appbar{position:static;border-bottom:0;margin-bottom:0;background:transparent;padding:12px 0 6px}
+.sticky-top .tabs{margin:2px 0 10px;padding:0;width:auto;max-width:100%;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none}
+.sticky-top .tabs::-webkit-scrollbar{display:none}
+.sticky-top .tabs button{flex:0 0 auto}
+.sticky-top .tabs:empty{display:none}
+.table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.filters-toggle{display:none}
+@media (max-width:1024px){
+  .app{padding:0 14px 48px}
+  .sticky-top header.appbar{gap:10px;padding:10px 0 6px}
+  .logo{font-size:18px}
+  .tabs button{padding:8px 11px;font-size:11px}
+}
+@media (max-width:760px){
+  .app{padding:0 10px 40px}
+  .filters-toggle{display:inline-flex;align-items:center;margin:2px 0 10px}
+  #mainFilters.collapsed{display:none}
+  .logo{font-size:16px;gap:9px}
+  .logo small{display:none}
+  .logo-brand{display:none}
+  #userBlock .chip{display:none}
+  .logo .mark{width:32px;height:32px;border-radius:9px;font-size:16px}
+  .theme-btn{padding:6px 10px;font-size:11px}
+  .user{font-size:11px}
+  .filters{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:10px}
+  .filters .actions{flex-wrap:wrap}
+  .filters .actions .btn{flex:1 1 auto}
+  .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .card{padding:12px 13px}
+  .card .big{font-size:19px}
+  .card .label{font-size:9.5px}
+  .now-bar{padding:11px 13px;gap:8px 12px}
+  .now-total{font-size:19px}
+  .now-sub{display:none}
+  .now-go{display:none}
+  .now-chips{gap:6px}
+  .section-title{font-size:13.5px;margin:16px 0 5px}
+  th,td{padding:8px 9px;font-size:11.5px}
+  .srow{padding:9px 12px}
+  .settings-card .sc-head{padding:11px 13px}
+  .sc-body{padding:12px 13px}
+  .sc-actions{padding:10px 13px}
+  .detail-box{padding:10px 10px 12px}
+  .colfilter-actions{padding:8px 10px;flex-wrap:wrap}
+  .login{margin:60px 10px 0;padding:24px 20px}
+  .filters input[type=date],.filters input[type=text],.filters input[type=number],.filters select{font-size:16px}
+  .btn{font-size:12px;padding:9px 13px}
+  .btn.sm{padding:5px 9px;font-size:11px}
+  .footer{font-size:10px}
+  .tabs button{padding:7px 10px;font-size:10.5px}
+}
+@media (max-width:480px){
+  .filters{grid-template-columns:1fr}
+  .filters .row{margin-top:0}
+  .cards{grid-template-columns:1fr 1fr}
+  .card .big{font-size:17px}
+  .sticky-top .tabs{margin-bottom:8px}
+  tr.colfilter-row .two{flex-direction:column}
+  .now-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+  .sc-actions .nu{flex:1 1 40%}
+  .users-table{font-size:11px}
+  .users-table td,.users-table th{padding:6px 5px}
+  .card .big{font-size:16px}
+}
 </style>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.2.8/index.css">
@@ -166,12 +236,15 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 <body>
 <div class="app">
 
+<div class="sticky-top" id="stickyTop">
 <header class="appbar">
-  <div class="logo"><div class="mark">◉</div><div>DiscoveryFM <span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></div>
+  <div class="logo"><div class="mark">◉</div><div><span class="logo-brand">DiscoveryFM </span><span style="color:var(--accent)">IceCastLogger</span><small>слушатели · потоки · гео · дни/месяцы/годы · XLS</small></div></div>
   <div class="spacer"></div>
   <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">☀ Светлая</button>
   <div id="userBlock" class="user hidden"><span class="chip" id="userRole">—</span> <b id="userName"></b> <button class="btn sm ghost" onclick="logout()">Выйти</button></div>
 </header>
+<div class="tabs" id="tabs"></div>
+</div>
 
 <div id="loginView" class="login hidden">
   <h1>Вход</h1>
@@ -183,9 +256,8 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 </div>
 
 <div id="appView" class="hidden">
-  <div class="tabs" id="tabs"></div>
-
-  <div class="filters">
+  <button class="btn sm filters-toggle" id="filtersToggle" onclick="toggleFilters()">Фильтры ▾</button>
+  <div class="filters" id="mainFilters">
     <div><label>С даты</label><input type="date" id="f_date_from"></div>
     <div><label>По дату</label><input type="date" id="f_date_to"></div>
     <div><label>Поток (пусто = все; можно несколько — Ctrl+клик)</label><select id="f_mount" multiple style="height:88px"></select>
@@ -316,6 +388,17 @@ function applyTheme(){
   localStorage.setItem('icecast_stats_theme', THEME);
 }
 function toggleTheme(){ THEME = THEME === 'light' ? 'dark' : 'light'; applyTheme(); }
+function toggleFilters(){
+  const f = $('mainFilters'); if(!f) return;
+  f.classList.toggle('collapsed');
+  const b = $('filtersToggle');
+  if(b) b.textContent = f.classList.contains('collapsed') ? 'Фильтры ▾' : 'Скрыть фильтры ▴';
+}
+function initMobileFilters(){
+  const f = $('mainFilters'), b = $('filtersToggle');
+  if(!f) return;
+  if(window.innerWidth <= 760){ f.classList.add('collapsed'); if(b) b.textContent = 'Фильтры ▾'; }
+}
 
 function buildTabs(){
   const box = $('tabs'); box.innerHTML = '';
@@ -757,6 +840,7 @@ async function collectNow(){ try{ await api('collect'); $('settingsHint').textCo
     await loadSelects();
     await refreshCards();
     await refreshNow();
+    initMobileFilters();
     setInterval(()=>{ if(window.__role && currentTab()!=='settings') refreshNow(); }, 30000);
   }catch(e){ showLogin(); }
 })();

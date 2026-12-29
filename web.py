@@ -24,6 +24,22 @@ INDEX_HTML = os.path.join(BASE_DIR, "index.html")
 
 COOKIE_NAME = "discovery_stats_token"
 
+# Known crawlers / SEO bots / headless scrapers. curl/python-requests are NOT blocked
+# (they are used for monitoring and tests), only crawler-like agents.
+BOT_RE = re.compile(
+    r"googlebot|googleother|adsbot|bingbot|bingpreview|msnbot|yandex(bot|images|video|media|favicons|sitelinks|additional|renderresources)"
+    r"|mail\.ru_bot|duckduckbot|baiduspider|sogou|exabot|applebot|amazonbot|petalbot|bytespider"
+    r"|gptbot|chatgpt-user|oai-searchbot|claudebot|claude-web|anthropic-ai|ccbot|cohere-ai|perplexitybot"
+    r"|ahrefsbot|semrushbot|mj12bot|dotbot|blexbot|dataforseo|megaindex|seznambot|qwantify|yisouspider"
+    r"|facebookexternalhit|twitterbot|linkedinbot|telegrambot|slackbot|discordbot|pinterestbot|vkshare|whatsapp"
+    r"|scrapy|httrack|wget|curlbot|crawler|spider|slurp|headlesschrome|phantomjs|screaming frog", re.IGNORECASE)
+
+ROBOTS_BODY = ("User-agent: *\n"
+               "Disallow: /\n"
+               "User-agent: Googlebot\nDisallow: /\n"
+               "User-agent: YandexBot\nDisallow: /\n"
+               "User-agent: Bingbot\nDisallow: /\n").encode("utf-8")
+
 _re_lock = threading.Lock()
 
 
@@ -473,6 +489,27 @@ def handle_api(handler, path, qs):
 class Handler(BaseHTTPRequestHandler):
     server_version = "DiscoveryStats/1.0"
 
+    def end_headers(self):
+        # never index / archive / cache the service pages or API responses
+        self.send_header("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
+    def _block_bot(self, path):
+        if path == "/robots.txt":
+            return False
+        ua = self.headers.get("User-Agent", "") or ""
+        if BOT_RE.search(ua):
+            body = b"403 Forbidden: bots are not allowed"
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
+        return False
+
     def _send_file(self, path, content_type):
         if not os.path.exists(path):
             self.send_error(404)
@@ -489,6 +526,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if self._block_bot(path):
+            return
+        if path == "/robots.txt":
+            body = ROBOTS_BODY
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if path == "/":
             return self._send_file(INDEX_HTML, "text/html; charset=utf-8")
         if path == "/index.html":
@@ -507,6 +555,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if self._block_bot(path):
+            return
         if path.startswith("/api/"):
             return handle_api(self, path[len("/api/"):].split("?")[0], parse_qs(parsed.query))
         self.send_error(404)
