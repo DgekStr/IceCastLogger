@@ -350,8 +350,18 @@ def handle_api(handler, path, qs):
         json_resp(handler, {"ok": True, "rows": rows})
         return
     if path == "mounts":
-        json_resp(handler, {"ok": True, "mounts": stats.get_mounts(con)})
+        allowed = stats.get_mounts(con, settings)
         con.close()
+        json_resp(handler, {"ok": True, "mounts": allowed})
+        return
+    if path == "all_mounts":
+        if not user or user.get("role") != "admin":
+            con.close()
+            json_resp(handler, {"ok": False, "error": "Нет доступа"}, 403)
+            return
+        rows = stats.list_all_mounts(con, settings)
+        con.close()
+        json_resp(handler, {"ok": True, "mounts": rows, "selected": settings.get("mounts") or []})
         return
     if path == "collect_log":
         rows = con.execute("SELECT ts, msg FROM collect_log ORDER BY id DESC LIMIT 80").fetchall()
@@ -467,6 +477,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_file(INDEX_HTML, "text/html; charset=utf-8")
         if path == "/index.html":
             return self._send_file(INDEX_HTML, "text/html; charset=utf-8")
+        if path == "/favicon.ico":
+            ico = os.path.join(BASE_DIR, "favicon.ico")
+            if os.path.exists(ico):
+                return self._send_file(ico, "image/x-icon")
+            return self._send_file(os.path.join(BASE_DIR, "favicon.svg"), "image/svg+xml")
+        if path == "/favicon.svg":
+            return self._send_file(os.path.join(BASE_DIR, "favicon.svg"), "image/svg+xml")
         if path.startswith("/api/"):
             return handle_api(self, path[len("/api/"):].split("?")[0], parse_qs(parsed.query))
         self.send_error(404)

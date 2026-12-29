@@ -82,13 +82,18 @@ def is_monitor(ua):
 def is_stream_request(path):
     if not path or path == "/":
         return False
-    if ADMIN_PATH_RE.match(path):
+    p = path.split("?", 1)[0].split("#", 1)[0]
+    if p in ("/", ""):
         return False
-    if path in ("/status.xsl", "/status-json.xsl", "/listmounts.xsl", "/listclients.xsl",
-                "/moveclients.xsl", "/updatemetadata.xsl", "/killsource.xsl", "/stats.xsl",
-                "/style.css", "/favicon.ico", "/logo.png", "/web/", "/admin/"):
+    if ADMIN_PATH_RE.match(p):
         return False
-    if path.endswith((".xsl", ".css", ".png", ".ico", ".js", ".svg", ".json", ".txt")):
+    if p in ("/status.xsl", "/status-json.xsl", "/listmounts.xsl", "/listclients.xsl",
+             "/moveclients.xsl", "/updatemetadata.xsl", "/killsource.xsl", "/stats.xsl",
+             "/style.css", "/favicon.ico", "/logo.png", "/web/", "/admin/"):
+        return False
+    low = p.lower()
+    if low.endswith((".xsl", ".css", ".png", ".ico", ".js", ".svg", ".json", ".txt", ".html", ".htm",
+                     ".xspf", ".m3u", ".m3u8", ".pls", ".jpg", ".jpeg", ".gif", ".xml", ".php")):
         return False
     return True
 
@@ -602,9 +607,17 @@ def _where(filters, settings):
     # Canonical session source: icecast access.log (every listener connection, with duration).
     # nginx rows are auxiliary only: they carry real client IPs used to recover masked icecast rows.
     where.append("source='icecast'")
-    if filters.get("mounts"):
-        where.append("mount IN (%s)" % ",".join("?" * len(filters["mounts"])))
-        params += filters["mounts"]
+    allowed_mounts = [m for m in (settings.get("mounts") or []) if m]
+    requested = filters.get("mounts") or []
+    if allowed_mounts:
+        eff = [m for m in requested if m in allowed_mounts] if requested else list(allowed_mounts)
+    else:
+        eff = list(requested)
+    if eff:
+        where.append("mount IN (%s)" % ",".join("?" * len(eff)))
+        params += eff
+    elif requested or allowed_mounts:
+        where.append("1=0")
     if filters.get("date_from"):
         where.append("ts >= ?")
         params.append(filters["date_from"] + " 00:00:00")
@@ -717,14 +730,37 @@ def query_geo_summary(con, filters, settings):
     return [{"country": r["country"], "city": r["city"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0)} for r in rows]
 
 
+_JUNK_MOUNT_SQL = ("mount<>'-' AND length(mount)<=48 AND mount NOT LIKE '/.%' AND mount NOT LIKE '%\\%%' ESCAPE '\\' "
+                   "AND mount NOT LIKE '%=%' AND mount NOT LIKE '%{%' AND mount NOT LIKE '%\"%' "
+                   "AND mount NOT LIKE '% %' AND mount NOT LIKE '%?%' "
+                   "AND lower(mount) NOT LIKE '%.xspf' AND lower(mount) NOT LIKE '%.m3u' "
+                   "AND lower(mount) NOT LIKE '%.pls' AND lower(mount) NOT LIKE '%.xsl' "
+                   "AND lower(mount) NOT LIKE '%status%' AND lower(mount) NOT LIKE '%admin%' "
+                   "AND lower(mount) NOT LIKE '%.html' AND lower(mount) NOT LIKE '%.js' "
+                   "AND lower(mount) NOT LIKE '%.css' AND lower(mount) NOT LIKE '%.php' "
+                   "AND lower(mount) NOT LIKE '%favicon%' AND lower(mount) NOT LIKE '%robot%'")
+
+
 def get_mounts(con, settings=None):
+    """Mounts shown in the statistics UI: configured whitelist (settings.mounts) or all detected."""
     settings = settings or load_settings()
-    preferred = [m for m in settings.get("mounts") or [] if m]
-    guard = ("mount<>'-' AND length(mount)<=48 AND is_stream=1 "
-             "AND mount NOT LIKE '/.%' AND mount NOT LIKE '%%%' AND mount NOT LIKE '%%=%%' "
-             "AND mount NOT LIKE '%%{%%' AND mount NOT LIKE '%%\"%%' AND mount NOT LIKE '%% %%'")
-    rows = con.execute("SELECT DISTINCT mount FROM events WHERE " + guard + " ORDER BY mount").fetchall()
-    out = list(dict.fromkeys(preferred + [r["mount"] for r in rows]))
+    allowed = [m for m in (settings.get("mounts") or []) if m]
+    if allowed:
+        return allowed
+    rows = con.execute("SELECT DISTINCT mount FROM events WHERE is_stream=1 AND " + _JUNK_MOUNT_SQL + " ORDER BY mount").fetchall()
+    return [r["mount"] for r in rows]
+
+
+def list_all_mounts(con, settings=None):
+    """Real stream mounts ever seen (for the admin settings checkbox list):
+    configured whitelist + mounts with actual listening time (scanner paths and
+    playlist/status requests have dur=0 and are excluded)."""
+    settings = settings or load_settings()
+    allowed = [m for m in (settings.get("mounts") or []) if m]
+    rows = con.execute(
+        "SELECT mount FROM events WHERE is_stream=1 AND " + _JUNK_MOUNT_SQL +
+        " GROUP BY mount HAVING COALESCE(SUM(dur_sec),0) >= 60 ORDER BY mount").fetchall()
+    out = list(dict.fromkeys(allowed + [r["mount"] for r in rows]))
     return out
 
 

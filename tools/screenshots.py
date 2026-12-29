@@ -66,6 +66,7 @@ async def main():
         # settings (full page)
         await page.click("#tabs button[data-tab='settings']")
         await page.wait_for_selector(".settings-card", timeout=15000)
+        await page.wait_for_selector("#mounts_box input[type=checkbox]", timeout=15000)
         await page.wait_for_timeout(1200)
         h = await page.evaluate("document.documentElement.scrollHeight")
         await page.set_viewport_size({"width": 1500, "height": min(h + 40, 5000)})

@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DiscoveryFM · IceCastLogger</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/favicon.ico">
 <style>
 :root{
   --font-body:"Manrope Variable","Manrope","Segoe UI Variable","Segoe UI",system-ui,sans-serif;
@@ -133,6 +136,11 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 .srow input:focus,.srow select:focus{border-color:var(--tab-active-border);box-shadow:0 0 0 3px rgba(200,245,96,.12)}
 .srow .sfield{display:flex;align-items:center;gap:8px}
 .srow .sfield input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+.mounts-box{display:flex;flex-wrap:wrap;gap:8px}
+.mounts-box label{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid var(--line);border-radius:10px;background:var(--input-bg);color:var(--text);font:700 12px var(--font-body);cursor:pointer;transition:.15s}
+.mounts-box label:has(input:checked){border-color:var(--tab-active-border);background:var(--tab-active-bg);color:var(--tab-active-text)}
+.mounts-box input{accent-color:var(--accent);width:15px;height:15px;margin:0}
+.mounts-box .empty{color:var(--dim);font-size:12px}
 @media(max-width:760px){.srow{grid-template-columns:1fr;gap:4px}}
 .sc-body{padding:14px 18px}
 .sc-actions{display:flex;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line)}
@@ -571,7 +579,7 @@ async function renderSettings(){
   h.push(srow('nginx — лог реальных IP (stats)', 'реальный IP + длительность', sinput('nginx_proxy.stats_log', s.nginx_proxy.stats_log)));
   h.push(srow('nginx — лог истории (data)', 'исторический, реальный IP без длительности', sinput('nginx_proxy.data_log', s.nginx_proxy.data_log)));
   h.push(srow('IP локального прокси', 'эти IP маскируются и скрываются', sinput('proxy_ip', s.proxy_ip)));
-  h.push(srow('Известные потоки', 'через запятую', sinput('mounts', (s.mounts||[]).join(', '))));
+  h.push(srow('Потоки для статистики', 'отметьте потоки, которые учитывать и показывать', '<div id="mounts_box" class="mounts-box">загрузка…</div>'));
   h.push(srow('Интервал сбора, мин', '', sinput('collect_interval_min', s.collect_interval_min, 'number')));
   h.push(srow('Хранение данных, дней', '', sinput('retention_days', s.retention_days, 'number')));
   h.push(srow('Гео — батч-URL ip-api', '', sinput('geo_batch_url', s.geo_batch_url)));
@@ -582,6 +590,16 @@ async function renderSettings(){
   h.push('<div class="settings-card"><div class="sc-head">Журнал последнего сбора</div><div class="sc-body"><div class="logbox" id="settings_log">загрузка…</div></div></div>');
   $('settings_body').innerHTML = h.join('');
   loadCollectLog();
+  loadMountsBox();
+}
+async function loadMountsBox(){
+  const box=$('mounts_box'); if(!box) return;
+  try{
+    const j = await api('all_mounts');
+    const sel = new Set(j.selected || []);
+    if(!j.mounts.length){ box.innerHTML='<span class="empty">Потоки ещё не обнаружены</span>'; return; }
+    box.innerHTML = j.mounts.map(m=>`<label><input type="checkbox" value="${esc(m)}" ${sel.has(m)?'checked':''}>${esc(m)}</label>`).join('');
+  }catch(e){ box.innerHTML='<span class="empty">Ошибка загрузки списка потоков</span>'; }
 }
 async function loadCollectLog(){ try{ const j=await api('collect_log'); $('settings_log').innerHTML = j.rows.map(r=>esc(r.ts)+' · '+esc(r.msg)).reverse().join('\n') || '—'; }catch(e){ $('settings_log').textContent='—'; } }
 function collectFormData(){
@@ -592,13 +610,19 @@ function collectFormData(){
     for(let i=0;i<keys.length-1;i++){ node[keys[i]]=node[keys[i]]||{}; node=node[keys[i]]; }
     node[keys[keys.length-1]] = (el.type==='checkbox')?el.checked:el.value;
   });
-  if(out.mounts) out.mounts = String(out.mounts).split(',').map(x=>x.trim()).filter(Boolean);
   return out;
 }
 async function saveSettings(){
   const d = collectFormData();
+  const box=$('mounts_box');
+  if(box){
+    const mounts=[...box.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);
+    if(!mounts.length){ alert('Отметьте хотя бы один поток для статистики'); return; }
+    d.mounts = mounts;
+  }
   await api('save_settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
   renderSettings();
+  loadSelects();
   $('settingsHint').textContent='Сохранено. Настройки источников применяются со следующего сбора (интервал задан в минутах).';
 }
 async function userAction(payload){
