@@ -229,6 +229,15 @@ body.light .settings-card .sc-head{background:var(--panel2)}
   .users-table td,.users-table th{padding:6px 5px}
   .card .big{font-size:16px}
 }
+
+/* aggregator highlight in "Слушают сейчас" */
+tr.agg-row td{background:rgba(240,180,90,.10)!important}
+tr.agg-row td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+tr.agg-row:hover td{background:rgba(240,180,90,.16)!important}
+.agg-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;font:800 10.5px var(--font-body);background:rgba(240,180,90,.16);border:1px solid rgba(240,180,90,.45);color:var(--amber);white-space:nowrap}
+.browser-badge{display:inline-block;padding:2px 8px;border-radius:20px;font:700 10.5px var(--font-body);background:var(--panel2);color:var(--dim);white-space:nowrap}
+.now-chip.agg-chip{border-color:rgba(240,180,90,.45);color:var(--amber)}
+body.light .agg-badge{color:#8a5600;background:rgba(240,170,60,.20);border-color:rgba(190,120,20,.45)}
 </style>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/manrope@5.2.8/index.css">
@@ -297,7 +306,7 @@ body.light .settings-card .sc-head{background:var(--panel2)}
 
   <div id="tab_now" class="tab-pane hidden">
     <div class="section-title">Слушают сейчас — подробно</div>
-    <div class="hint" id="now_hint">Данные напрямую из Icecast (status-json + admin/listclients), обновление каждые 30 секунд. Фильтры по столбцам — в строке под заголовками, сортировка — клик по заголовку.</div>
+    <div class="hint" id="now_hint">Данные напрямую из Icecast (status-json + admin/listclients), обновление каждые 30 секунд. Клиенты без браузерного User-Agent подсвечиваются 🔁 «Возможно Агрегатор» (вероятная ретрансляция/агрегатор). Фильтры по столбцам, сортировка — клик по заголовку.</div>
     <div id="now_table" class="panel"><div class="panel-pad muted">Загрузка…</div></div>
   </div>
 
@@ -496,8 +505,8 @@ async function loadSelects(){
 }
 
 // ---------- Слушают сейчас (live из Icecast) ----------
-let NOW_DATA = {listeners:[], mounts:[], total:0, generated_at:'', auth_error:false};
-let NOW_FILTERS = {ip:'', country:'', city:'', mount:'', ua:'', min:''};
+let NOW_DATA = {listeners:[], mounts:[], total:0, total_aggregators:0, generated_at:'', auth_error:false};
+let NOW_FILTERS = {ip:'', country:'', city:'', mount:'', kind:'', ua:'', min:''};
 let NOW_SORT = {key_:'connected_sec', dir:-1};
 function fmtHms(sec){
   sec = Math.max(0, Math.round(sec||0));
@@ -520,7 +529,9 @@ function renderNowBar(){
   const total = (NOW_DATA && typeof NOW_DATA.total==='number') ? NOW_DATA.total : 0;
   $('now_total').textContent = fmtNum(total);
   $('now_sub').textContent = ('на ' + (NOW_DATA.generated_at||'').split(' ').pop());
-  const chips = (NOW_DATA.mounts||[]).map(m=>`<span class="now-chip">${esc(m.mount)} <b>${fmtNum(m.listeners)}</b></span>`).join('');
+  let chips = (NOW_DATA.mounts||[]).map(m=>`<span class="now-chip">${esc(m.mount)} <b>${fmtNum(m.listeners)}</b></span>`).join('');
+  const agg = NOW_DATA.total_aggregators || 0;
+  if(agg>0) chips += `<span class="now-chip agg-chip" title="Не браузер по User-Agent — возможно, ретрансляция/агрегатор">🔁 возможно агрегаторов <b>${fmtNum(agg)}</b></span>`;
   $('now_chips').innerHTML = chips || '<span class="now-chip muted">нет активных потоков</span>';
 }
 function onNowFilter(key,val){ NOW_FILTERS[key]=val; renderNowTable(); }
@@ -535,6 +546,8 @@ function renderNowTable(){
     if(f.country && !(l.country||'').toLowerCase().includes(f.country.toLowerCase())) return false;
     if(f.city && !(l.city||'').toLowerCase().includes(f.city.toLowerCase())) return false;
     if(f.mount && l.mount!==f.mount) return false;
+    if(f.kind==='agg' && !l.aggregator) return false;
+    if(f.kind==='browser' && l.aggregator) return false;
     if(f.ua && !(l.ua||'').toLowerCase().includes(f.ua.toLowerCase())) return false;
     if(f.min){ const m=parseFloat(String(f.min).replace(',','.')); if(!isNaN(m) && (l.connected_sec||0) < m*60) return false; }
     return true;
@@ -544,23 +557,30 @@ function renderNowTable(){
   const th = (key,label,cls)=>`<th class="${cls||''} sortable" onclick="sortNow('${key}')">${label}${s.key_===key?(s.dir>0?' ▲':' ▼'):''}</th>`;
   const mounts = (NOW_DATA.mounts||[]).map(m=>m.mount);
   const mountOpts = '<option value="">все</option>' + mounts.map(m=>`<option value="${esc(m)}"${f.mount===m?' selected':''}>${esc(m)}</option>`).join('');
+  const kindOpts = '<option value="">все</option><option value="agg"'+(f.kind==='agg'?' selected':'')+'>🔁 Возможно Агрегатор</option><option value="browser"'+(f.kind==='browser'?' selected':'')+'>🌐 Браузер</option>';
+  const selStyle = 'width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 7px;font-size:12px';
   let h = '<div class="table-scroll"><table><thead><tr>'+
-    th('ip','IP')+th('country','Страна')+th('city','Город')+th('mount','Поток')+th('started_at','Время подключения')+th('connected_sec','Время прослушивания','num')+th('ua','User-Agent')+
+    th('ip','IP')+th('country','Страна')+th('city','Город')+th('mount','Поток')+th('started_at','Время подключения')+th('connected_sec','Время прослушивания','num')+th('aggregator','Клиент')+th('ua','User-Agent')+
     '</tr><tr class="colfilter-row">'+
     `<td><input value="${esc(f.ip)}" placeholder="IP…" oninput="onNowFilter('ip',this.value)"></td>`+
     `<td><input value="${esc(f.country)}" placeholder="страна…" oninput="onNowFilter('country',this.value)"></td>`+
     `<td><input value="${esc(f.city)}" placeholder="город…" oninput="onNowFilter('city',this.value)"></td>`+
-    `<td><select onchange="onNowFilter('mount',this.value)" style="width:100%;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 7px;font-size:12px">${mountOpts}</select></td>`+
+    `<td><select onchange="onNowFilter('mount',this.value)" style="${selStyle}">${mountOpts}</select></td>`+
     '<td></td>'+
     `<td><input value="${esc(f.min)}" type="number" min="0" placeholder="от мин" oninput="onNowFilter('min',this.value)"></td>`+
+    `<td><select onchange="onNowFilter('kind',this.value)" style="${selStyle}">${kindOpts}</select></td>`+
     `<td><input value="${esc(f.ua)}" placeholder="UA…" oninput="onNowFilter('ua',this.value)"></td>`+
     '</tr></thead><tbody>';
-  if(!rows.length) h += '<tr><td colspan="7" class="muted" style="padding:16px">' + (NOW_DATA.auth_error ? 'Нет доступа к Icecast admin (проверьте icecast_admin_user/password в настройках)' : 'Сейчас никто не слушает (или фильтр ничего не нашёл)') + '</td></tr>';
+  if(!rows.length) h += '<tr><td colspan="8" class="muted" style="padding:16px">' + (NOW_DATA.auth_error ? 'Нет доступа к Icecast admin (проверьте icecast_admin_user/password в настройках)' : 'Сейчас никто не слушает (или фильтр ничего не нашёл)') + '</td></tr>';
   rows.forEach(l=>{
-    h += `<tr><td><span class="mono">${esc(l.ip||'—')}</span></td><td>${esc(l.country||'—')}</td><td>${esc(l.city||'—')}</td><td>${esc(l.mount)}</td>`+
-      `<td>${esc(l.started_at||'—')}</td><td class="num">${fmtHms(l.connected_sec)}</td><td>${esc((l.ua||'—').slice(0,120))}</td></tr>`;
+    const badge = l.aggregator
+      ? '<span class="agg-badge" title="User-Agent не похож на браузер — возможно, ретрансляция или агрегатор">🔁 Возможно Агрегатор</span>'
+      : '<span class="browser-badge">🌐 Браузер</span>';
+    h += `<tr class="${l.aggregator?'agg-row':''}"><td><span class="mono">${esc(l.ip||'—')}</span></td><td>${esc(l.country||'—')}</td><td>${esc(l.city||'—')}</td><td>${esc(l.mount)}</td>`+
+      `<td>${esc(l.started_at||'—')}</td><td class="num">${fmtHms(l.connected_sec)}</td><td>${badge}</td><td>${esc((l.ua||'—').slice(0,120))}</td></tr>`;
   });
-  h += '</tbody></table></div><div class="colfilter-actions"><button class="btn sm" onclick="refreshNow()">Обновить</button><span class="hint" style="margin:0">Показано: '+fmtNum(rows.length)+' из '+fmtNum((NOW_DATA.listeners||[]).length)+' · данные на '+(NOW_DATA.generated_at||'—')+'</span></div>';
+  const aggTotal = NOW_DATA.total_aggregators || 0;
+  h += '</tbody></table></div><div class="colfilter-actions"><button class="btn sm" onclick="refreshNow()">Обновить</button><span class="hint" style="margin:0">Показано: '+fmtNum(rows.length)+' из '+fmtNum((NOW_DATA.listeners||[]).length)+' · 🔁 возможно агрегаторов: '+fmtNum(aggTotal)+' · данные на '+(NOW_DATA.generated_at||'—')+'</span></div>';
   $('now_table').innerHTML = h;
 }
 

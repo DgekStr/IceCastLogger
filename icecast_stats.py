@@ -788,6 +788,29 @@ def _live_base(settings):
     return "http://" + host + ":8000"
 
 
+# Listener UA classification for "Слушают сейчас".
+# Browser engines keep their usual Mozilla/<engine> UA; everything else (backend
+# fetchers like Go-http-client, native players, TVs, bots/monitors) is treated as
+# a possible relay/aggregator (it usually fetches the stream for re-broadcasting).
+BROWSER_ENGINE_RE = re.compile(
+    r"chrome/|crios/|firefox/|fxios/|safari|edg/|edga/|edgios/|opr/|opera|yabrowser/|yandex|vivaldi"
+    r"|samsungbrowser|ucbrowser|huaweibrowser|miuibrowser|puffin", re.IGNORECASE)
+STRONG_NON_BROWSER_RE = re.compile(
+    r"bot|crawl|spider|slurp|scrapy|python|curl/|wget|go-http-client|okhttp|libwww|headless|phantom"
+    r"|monitor|scanner|playlist|icecast|lavf|ffmpeg|libav|vlc|exoplayer|dunehd|kodi|xbmc|winamp|foobar"
+    r"|tunein|simpleradio|rad\.io|radiogarden|mytuner|sonos|roku|gstreamer|mplayer|mpv|httpclient"
+    r"|java/|node-fetch|axios|http\.rb|python-requests|aiohttp|httpx|postman|insomnia", re.IGNORECASE)
+
+
+def classify_listener_ua(ua):
+    """True = looks like a real web browser; False = non-browser client (possible aggregator)."""
+    u = (ua or "").strip()
+    low = u.lower()
+    if not low:
+        return False
+    return ("mozilla/" in low) and bool(BROWSER_ENGINE_RE.search(u)) and not STRONG_NON_BROWSER_RE.search(u)
+
+
 def fetch_live_listeners(settings, con):
     """Current listeners ("Слушают сейчас") straight from Icecast:
     status-json.xsl (mounts/counts) + admin/listclients XML (IP, UA, Connected seconds),
@@ -846,9 +869,13 @@ def fetch_live_listeners(settings, con):
             except Exception:
                 conn_s = 0
             started = datetime.fromtimestamp(now_ts - conn_s)
+            is_browser = classify_listener_ua(ua)
             listeners.append({"id": lid, "mount": mi["mount"], "ip": ip, "ua": ua,
                               "connected_sec": conn_s, "started_at": started.strftime("%Y-%m-%d %H:%M:%S"),
-                              "country": "", "city": ""})
+                              "country": "", "city": "",
+                              "client_type": "browser" if is_browser else "aggregator",
+                              "aggregator": (not is_browser),
+                              "aggregator_label": "" if is_browser else "Возможно Агрегатор"})
     try:
         ips = [l["ip"] for l in listeners if l["ip"]]
         resolve_geo_batch(con, ips, settings)
@@ -862,6 +889,7 @@ def fetch_live_listeners(settings, con):
             l["city"] = g["city"] or ""
     return {"generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "total": len(listeners), "mounts": mounts, "listeners": listeners,
+            "total_aggregators": sum(1 for l in listeners if l.get("aggregator")),
             "auth_error": auth_error}
 
 
