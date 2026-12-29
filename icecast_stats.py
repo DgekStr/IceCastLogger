@@ -360,6 +360,7 @@ def init_db(con):
             ua TEXT,
             is_monitor INTEGER DEFAULT 0,
             is_stream INTEGER DEFAULT 0,
+            is_aggregator INTEGER DEFAULT 0,
             matched INTEGER DEFAULT 0,
             country TEXT DEFAULT '',
             city TEXT DEFAULT '',
@@ -387,6 +388,21 @@ def init_db(con):
         CREATE TABLE IF NOT EXISTS collect_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, msg TEXT);
     """)
     con.commit()
+    # Migration: is_aggregator flag (non-browser UA = possible aggregator/relay) + backfill.
+    try:
+        cols = [r[1] for r in con.execute("PRAGMA table_info(events)").fetchall()]
+        if "is_aggregator" not in cols:
+            con.execute("ALTER TABLE events ADD COLUMN is_aggregator INTEGER DEFAULT 0")
+            uas = [r[0] for r in con.execute("SELECT DISTINCT ua FROM events").fetchall()]
+            con.execute("CREATE TEMP TABLE IF NOT EXISTS _ua_flag(ua TEXT PRIMARY KEY, flag INTEGER)")
+            for ua in uas:
+                flag = 0 if classify_listener_ua(ua or "") else 1
+                con.execute("INSERT OR REPLACE INTO _ua_flag(ua, flag) VALUES(?,?)", (ua, flag))
+            con.execute("UPDATE events SET is_aggregator = COALESCE((SELECT flag FROM _ua_flag WHERE _ua_flag.ua IS events.ua), 1)")
+            con.execute("DROP TABLE IF EXISTS _ua_flag")
+            con.commit()
+    except Exception:
+        pass
 
 
 def store_meta(con, key, value):
@@ -410,14 +426,15 @@ def insert_event(con, ev):
     ts = ev["ts"].strftime("%Y-%m-%d %H:%M:%S")
     h = hash_line(ev["source"], ts, ev["ip"], ev["path"], ev["bytes"])
     try:
+        is_agg = 0 if classify_listener_ua(ev.get("ua") or "") else 1
         con.execute(
             "INSERT OR IGNORE INTO events(source,ts,ip,real_ip,method,path,mount,status,bytes,"
-            "dur_sec,ua,is_monitor,is_stream,matched,line_hash) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "dur_sec,ua,is_monitor,is_stream,is_aggregator,matched,line_hash) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (ev["source"], ts, ev["ip"], ev.get("real_ip") or ev["ip"], ev.get("method"),
              ev["path"], ev["mount"], ev["status"], ev["bytes"], ev.get("dur_sec", 0),
              ev.get("ua"), int(ev.get("is_monitor", 0)), int(ev.get("is_stream", 0)),
-             int(ev.get("matched", 0)), h))
+             is_agg, int(ev.get("matched", 0)), h))
         return True
     except Exception:
         return False
@@ -640,6 +657,11 @@ def _where(filters, settings):
     if filters.get("ua"):
         where.append("ua LIKE ?")
         params.append("%" + filters["ua"].strip() + "%")
+    ck = (filters.get("client_kind") or "").strip()
+    if ck == "agg":
+        where.append("is_aggregator=1")
+    elif ck == "browser":
+        where.append("is_aggregator=0")
     if filters.get("hide_proxy_ips", True):
         p = settings.get("proxy_ip") or "192.168.0.15"
         where.append("real_ip <> ?")
@@ -649,18 +671,25 @@ def _where(filters, settings):
 
 def query_totals(con, filters, settings):
     sql, params = _where(filters, settings)
-    row = con.execute("SELECT COUNT(*) c, COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b FROM events WHERE " + sql, params).fetchone()
-    return {"sessions": row["c"], "listen_seconds": int(row["s"] or 0), "bytes": int(row["b"] or 0)}
+    row = con.execute("SELECT COUNT(*) c, COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b, "
+                      "COALESCE(SUM(is_aggregator),0) a FROM events WHERE " + sql, params).fetchone()
+    return {"sessions": row["c"], "listen_seconds": int(row["s"] or 0), "bytes": int(row["b"] or 0),
+            "aggregator_sessions": int(row["a"] or 0)}
 
 
 def query_by_period(con, filters, settings, period):
     expr = {"year": "strftime('%Y', ts)", "month": "strftime('%Y-%m', ts)",
             "hour": "strftime('%Y-%m-%dT%H', ts)"}.get(period, "strftime('%Y-%m-%d', ts)")
     sql, params = _where(filters, settings)
-    q = ("SELECT " + expr + " k, COUNT(*) c, COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b "
+    q = ("SELECT " + expr + " k, COUNT(*) c, COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b, "
+         "COALESCE(SUM(is_aggregator),0) a, "
+         "COALESCE(SUM(CASE WHEN is_aggregator=1 THEN dur_sec ELSE 0 END),0) a_s, "
+         "COALESCE(SUM(CASE WHEN is_aggregator=1 THEN bytes ELSE 0 END),0) a_b "
          "FROM events WHERE " + sql + " GROUP BY k ORDER BY k")
     rows = con.execute(q, params).fetchall()
-    return [{"key": r["k"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0), "bytes": int(r["b"] or 0)} for r in rows]
+    return [{"key": r["k"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0), "bytes": int(r["b"] or 0),
+             "aggregator_sessions": int(r["a"] or 0), "aggregator_seconds": int(r["a_s"] or 0),
+             "aggregator_bytes": int(r["a_b"] or 0), "browser_sessions": r["c"] - int(r["a"] or 0)} for r in rows]
 
 
 def query_by_ip(con, filters, settings):
@@ -693,35 +722,59 @@ def query_by_ip(con, filters, settings):
                 having_params[-1] = val + " 23:59:59"
     having_sql = (" HAVING " + " AND ".join(having_parts)) if having_parts else ""
     q = ("SELECT real_ip ip, country, city, COUNT(*) c, COALESCE(SUM(dur_sec),0) s, "
-         "COALESCE(SUM(bytes),0) b, MIN(ts) first_seen, MAX(ts) last_seen FROM events "
+         "COALESCE(SUM(bytes),0) b, MIN(ts) first_seen, MAX(ts) last_seen, "
+         "COALESCE(SUM(is_aggregator),0) a, "
+         "COALESCE(SUM(CASE WHEN is_aggregator=1 THEN dur_sec ELSE 0 END),0) a_s FROM events "
          "WHERE " + sql + " GROUP BY real_ip" + having_sql + " ORDER BY s DESC, c DESC")
     rows = con.execute(q, params + having_params).fetchall()
-    return [{"ip": r["ip"], "country": r["country"] or "", "city": r["city"] or "",
-             "sessions": r["c"], "listen_seconds": int(r["s"] or 0),
-             "bytes": int(r["b"] or 0), "first_seen": r["first_seen"], "last_seen": r["last_seen"]} for r in rows]
+    out = []
+    for r in rows:
+        a = int(r["a"] or 0)
+        if a == 0:
+            ctype = "browser"
+        elif a >= r["c"]:
+            ctype = "aggregator"
+        else:
+            ctype = "mixed"
+        out.append({"ip": r["ip"], "country": r["country"] or "", "city": r["city"] or "",
+                    "sessions": r["c"], "listen_seconds": int(r["s"] or 0),
+                    "bytes": int(r["b"] or 0), "first_seen": r["first_seen"], "last_seen": r["last_seen"],
+                    "aggregator_sessions": a, "aggregator_seconds": int(r["a_s"] or 0),
+                    "browser_sessions": r["c"] - a, "client_type": ctype,
+                    "aggregator_label": "Возможно Агрегатор" if ctype == "aggregator" else ("Смешанный" if ctype == "mixed" else "")})
+    return out
 
 
 def query_by_mount(con, filters, settings):
     sql, params = _where(filters, settings)
-    q = ("SELECT mount m, COUNT(*) c, COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b "
+    q = ("SELECT mount m, COUNT(*) c, COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b, "
+         "COALESCE(SUM(is_aggregator),0) a "
          "FROM events WHERE " + sql + " GROUP BY m ORDER BY s DESC")
     rows = con.execute(q, params).fetchall()
-    return [{"mount": r["m"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0), "bytes": int(r["b"] or 0)} for r in rows]
+    return [{"mount": r["m"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0), "bytes": int(r["b"] or 0),
+             "aggregator_sessions": int(r["a"] or 0)} for r in rows]
 
 
 def query_by_ip_day(con, filters, settings):
     sql, params = _where(filters, settings)
     q = ("SELECT real_ip ip, country, city, strftime('%Y-%m-%d', ts) d, COUNT(*) c, "
-         "COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b FROM events "
+         "COALESCE(SUM(dur_sec),0) s, COALESCE(SUM(bytes),0) b, COALESCE(SUM(is_aggregator),0) a "
+         "FROM events "
          "WHERE " + sql + " GROUP BY ip, d ORDER BY d, s DESC")
     rows = con.execute(q, params).fetchall()
-    return [{"ip": r["ip"], "country": r["country"] or "", "city": r["city"] or "",
-             "day": r["d"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0), "bytes": int(r["b"] or 0)} for r in rows]
+    out = []
+    for r in rows:
+        a = int(r["a"] or 0)
+        ctype = "browser" if a == 0 else ("aggregator" if a >= r["c"] else "mixed")
+        out.append({"ip": r["ip"], "country": r["country"] or "", "city": r["city"] or "",
+                    "day": r["d"], "sessions": r["c"], "listen_seconds": int(r["s"] or 0), "bytes": int(r["b"] or 0),
+                    "aggregator_sessions": a, "browser_sessions": r["c"] - a, "client_type": ctype})
+    return out
 
 
 def query_events(con, filters, settings, limit=5000):
     sql, params = _where(filters, settings)
-    rows = con.execute("SELECT ts, ip, real_ip, mount, status, bytes, dur_sec, country, city, ua "
+    rows = con.execute("SELECT ts, ip, real_ip, mount, status, bytes, dur_sec, country, city, ua, is_aggregator "
                        "FROM events WHERE " + sql + " ORDER BY ts DESC LIMIT ?", params + [limit]).fetchall()
     return [dict(r) for r in rows]
 

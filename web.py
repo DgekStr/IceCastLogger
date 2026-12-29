@@ -124,6 +124,7 @@ def _filters_from_qs(qs):
         "last_to": s("last_to"),
         "include_monitors": s("include_monitors").lower() in ("1", "true", "yes", "on"),
         "hide_proxy_ips": s("hide_proxy_ips").lower() in ("1", "true", "yes", "on"),
+        "client_kind": s("client_kind"),
     }
 
 
@@ -456,24 +457,31 @@ def handle_api(handler, path, qs):
         sheets = []
         sheets.append(("Сводка", ["Показатель", "Значение"], [
             ["Сессий (заходов слушателей)", totals["sessions"]],
+            ["в т.ч. 🔁 возможно агрегаторы", totals.get("aggregator_sessions", 0)],
             ["Уникальных IP", len(set(r["ip"] for r in by_ip))],
             ["Суммарное время прослушивания", fmt_sec(totals["listen_seconds"])],
             ["Трафик, байт", totals["bytes"]],
         ]))
-        sheets.append(("По дням", ["День", "Сессий", "Время прослушивания", "Трафик"],
-                       [[r["key"], r["sessions"], fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_day]))
-        sheets.append(("По месяцам", ["Месяц", "Сессий", "Время прослушивания", "Трафик"],
-                       [[r["key"], r["sessions"], fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_month]))
-        sheets.append(("По годам", ["Год", "Сессий", "Время прослушивания", "Трафик"],
-                       [[r["key"], r["sessions"], fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_year]))
-        sheets.append(("По потокам", ["Поток", "Сессий", "Время прослушивания", "Трафик"],
-                       [[r["mount"], r["sessions"], fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_mount]))
-        sheets.append(("По IP", ["IP", "Страна", "Город", "Сессий", "Время прослушивания", "Первый заход", "Последний заход"],
-                       [[r["ip"], r["country"], r["city"], r["sessions"], fmt_sec(r["listen_seconds"]), r["first_seen"], r["last_seen"]] for r in by_ip]))
+        sheets.append(("По дням", ["День", "Сессий", "🔁 Агрегаторы (сессий)", "Агрегаторы (время)", "Время прослушивания", "Трафик"],
+                       [[r["key"], r["sessions"], r.get("aggregator_sessions", 0), fmt_sec(r.get("aggregator_seconds", 0)),
+                         fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_day]))
+        sheets.append(("По месяцам", ["Месяц", "Сессий", "🔁 Агрегаторы (сессий)", "Время прослушивания", "Трафик"],
+                       [[r["key"], r["sessions"], r.get("aggregator_sessions", 0), fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_month]))
+        sheets.append(("По годам", ["Год", "Сессий", "🔁 Агрегаторы (сессий)", "Время прослушивания", "Трафик"],
+                       [[r["key"], r["sessions"], r.get("aggregator_sessions", 0), fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_year]))
+        sheets.append(("По потокам", ["Поток", "Сессий", "🔁 Агрегаторы (сессий)", "Время прослушивания", "Трафик"],
+                       [[r["mount"], r["sessions"], r.get("aggregator_sessions", 0), fmt_sec(r["listen_seconds"]), r["bytes"]] for r in by_mount]))
+        ct_label = {"aggregator": "Возможно Агрегатор", "mixed": "Смешанный", "browser": "Браузер"}
+        sheets.append(("По IP", ["IP", "Страна", "Город", "Клиент", "Сессий", "🔁 Агрегаторов (сессий)", "Агрегаторов (время)", "Время прослушивания", "Первый заход", "Последний заход"],
+                       [[r["ip"], r["country"], r["city"], ct_label.get(r.get("client_type"), ""), r["sessions"],
+                         r.get("aggregator_sessions", 0), fmt_sec(r.get("aggregator_seconds", 0)),
+                         fmt_sec(r["listen_seconds"]), r["first_seen"], r["last_seen"]] for r in by_ip]))
         sheets.append(("По гео", ["Страна", "Город", "Сессий", "Время прослушивания"],
                        [[r["country"], r["city"], r["sessions"], fmt_sec(r["listen_seconds"])] for r in by_geo]))
-        sheets.append(("События", ["Время", "IP", "Реальный IP", "Поток", "Статус", "Байты", "Длит., с", "Страна", "Город", "UA"],
-                       [[r["ts"], r["ip"], r["real_ip"], r["mount"], r["status"], r["bytes"], r["dur_sec"], r["country"], r["city"], r["ua"][:120]] for r in events]))
+        sheets.append(("События", ["Время", "IP", "Реальный IP", "Поток", "Клиент", "Статус", "Байты", "Длит., с", "Страна", "Город", "UA"],
+                       [[r["ts"], r["ip"], r["real_ip"], r["mount"],
+                         "Возможно Агрегатор" if r.get("is_aggregator") else "Браузер",
+                         r["status"], r["bytes"], r["dur_sec"], r["country"], r["city"], r["ua"][:120]] for r in events]))
         xlsx = stats.build_xlsx(sheets)
         handler.send_response(200)
         handler.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
